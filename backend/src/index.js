@@ -7,7 +7,6 @@ import { LavalinkClient } from './lavalink.js';
 import { StreamResolver } from './streamResolver.js';
 import { createApiRouter } from './routes.js';
 import { logError, logInfo } from './logger.js';
-import { VERSION } from './version.js';
 
 export function createApp(customConfig) {
   const config = customConfig || loadConfig();
@@ -33,8 +32,7 @@ export function createApp(customConfig) {
   const lavalinkClient = new LavalinkClient(config.lavalink);
   const streamResolver = new StreamResolver({
     ytDlpBin: config.ytDlpBin,
-    lavalinkClient,
-    allowPrivateHosts: Boolean(config.allowPrivateNodes)
+    lavalinkClient
   });
 
   app.locals.streamResolver = streamResolver;
@@ -45,12 +43,6 @@ export function createApp(customConfig) {
   });
 
   app.use((err, req, res, _next) => {
-    const status = Number(err?.status || err?.statusCode);
-    if (status >= 400 && status < 500) {
-      // Bad client input (malformed URL encoding, invalid JSON...) is not a server error.
-      if (!res.headersSent) res.status(status).json({ error: 'Bad request' });
-      return;
-    }
     logError(`Express ${req.method} ${req.originalUrl}`, err);
     if (!res.headersSent) {
       res.status(500).json({ error: 'Internal server error' });
@@ -66,12 +58,9 @@ export function startServer(customConfig) {
   const server = app.listen(config.port, config.host, () => {
     logInfo(
       'Server',
-      `Spotizen Backend v${VERSION} listening on http://${config.host}:${config.port} ` +
+      `Spotizen Backend v2.0 listening on http://${config.host}:${config.port} ` +
         `(Lavalink ${config.lavalink.identifier}: ${config.lavalink.host}:${config.lavalink.port})`
     );
-    if (!config.lavalink.password) {
-      logInfo('Server', 'WARNING: LAVALINK_PASSWORD is empty - set it in .env / env.txt or the panel variables');
-    }
     app.locals.streamResolver.warmUp().catch(() => {});
   });
 

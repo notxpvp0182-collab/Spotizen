@@ -22,7 +22,7 @@ class ApiClient {
   Future<Map<String, String>> _buildHeaders(LavalinkConfig cfg) async {
     final headers = <String, String>{
       'Accept': 'application/json',
-      'User-Agent': 'Spotizen/2.2.0',
+      'User-Agent': 'Spotizen/2.1.0',
     };
     if (cfg.mode == LavalinkConfigMode.customUri && cfg.customUri.trim().isNotEmpty) {
       headers['x-spotizen-lavalink-uri'] = cfg.customUri.trim();

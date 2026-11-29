@@ -4,12 +4,13 @@ set -euo pipefail
 PLATFORM="${1:-android}"
 
 if [ "$PLATFORM" = "android" ]; then
+  rm -rf android/app/src/main/kotlin/com/spitizen android/app/src/main/kotlin/com/spotizen
   mkdir -p android/app/src/main/kotlin/com/spotizen/spotizen
   mkdir -p android/app/src/main/res/raw
-  cp android/overrides/keep.xml android/app/src/main/res/raw/keep.xml
   cp android/overrides/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
   cp android/overrides/MainActivity.kt android/app/src/main/kotlin/com/spotizen/spotizen/MainActivity.kt
-  
+  cp android/overrides/keep.xml android/app/src/main/res/raw/keep.xml
+
   if [ -f android/app/build.gradle.kts ]; then
     sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
   elif [ -f android/app/build.gradle ]; then
@@ -18,5 +19,5 @@ if [ "$PLATFORM" = "android" ]; then
   fi
 
   node scripts/generate_icons.js
-  echo "Applied Spotizen Android manifest, MainActivity, notification vector & red launcher icons."
+  echo "Applied Spotizen Android config cleanly for com.spotizen.spotizen."
 fi

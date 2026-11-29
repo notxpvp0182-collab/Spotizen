@@ -1,7 +1,7 @@
 [Setup]
 AppId={{8F6C2B91-4E53-4B21-9A67-7C391D2045E8}
 AppName=Spotizen
-AppVersion=2.2.0
+AppVersion=2.1.0
 AppPublisher=Ahmed
 DefaultDirName={autopf}\Spotizen
 DefaultGroupName=Spotizen

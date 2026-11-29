@@ -1,5 +1,4 @@
 import { Readable } from 'node:stream';
-import { VERSION } from './version.js';
 
 const GITHUB_API = 'https://api.github.com';
 const CACHE_MS = 2 * 60 * 1000;
@@ -54,7 +53,7 @@ export class UpdateService {
   _headers(extra = {}) {
     return {
       Authorization: `Bearer ${this.token}`,
-      'User-Agent': `Spotizen-Backend/${VERSION}`,
+      'User-Agent': 'Spotizen-Backend',
       'X-GitHub-Api-Version': '2022-11-28',
       ...extra
     };
@@ -99,9 +98,7 @@ export class UpdateService {
     if (req.headers.range) headers.Range = req.headers.range;
 
     const controller = new AbortController();
-    res.on('close', () => {
-      if (!res.writableFinished) controller.abort();
-    });
+    req.on('close', () => controller.abort());
 
     // fetch drops the Authorization header when GitHub redirects to its file storage, which is what we want.
     const upstream = await fetch(`${GITHUB_API}/repos/${this.repo}/releases/assets/${asset.id}`, {

@@ -77,8 +77,6 @@ function startMockServers() {
         ytDlpBin: 'yt-dlp',
         cacheMaxItems: 50,
         cacheTtlMs: 60000,
-        allowCustomNodes: true,
-        allowPrivateNodes: true, // the mock Lavalink runs on 127.0.0.1
         lavalink: {
           identifier: 'Node 1',
           host: '127.0.0.1',
@@ -159,38 +157,5 @@ test('Spotizen backend health, search, custom lavalink test, range stream & secr
   } finally {
     backend.close();
     mockLava.close();
-  }
-});
-
-test('Spotizen backend blocks private custom nodes by default and sets download headers', async () => {
-  const mockAudio = http.createServer((_req, res) => {
-    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': 4 });
-    res.end('abcd');
-  });
-  await new Promise((r) => mockAudio.listen(0, '127.0.0.1', r));
-  const audioPort = mockAudio.address().port;
-  const app = createApp({
-    port: 0, host: '127.0.0.1', corsOrigin: '*', ytDlpBin: 'yt-dlp', cacheMaxItems: 10, cacheTtlMs: 1000,
-    warmup: false, allowCustomNodes: true, allowPrivateNodes: false,
-    lavalink: { identifier: 'N', host: '127.0.0.1', port: 1, secure: false, location: 'US', provider: 'X', password: 'x' }
-  });
-  const backend = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
-  const base = `http://127.0.0.1:${backend.address().port}`;
-  try {
-    // Private custom node via headers is rejected
-    const blocked = await fetch(`${base}/api/search?q=x`, { headers: { 'x-spotizen-lavalink-host': '127.0.0.1' } });
-    assert.equal(blocked.status, 400);
-    // Private direct audio URL is not proxied
-    const direct = await fetch(`${base}/api/stream/a1?uri=${encodeURIComponent(`http://127.0.0.1:${audioPort}/a.mp3`)}`);
-    assert.equal(direct.status, 502);
-    // Malformed percent-encoding no longer crashes into a 500
-    const bad = await fetch(`${base}/api/artist/%E0%A4%A`);
-    assert.notEqual(bad.status, 500);
-    // NaN limit falls back to a sane default
-    const nan = await fetch(`${base}/api/search?q=&limit=abc`);
-    assert.equal(nan.status, 200);
-  } finally {
-    backend.close();
-    mockAudio.close();
   }
 });

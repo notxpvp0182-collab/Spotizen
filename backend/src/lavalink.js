@@ -1,5 +1,4 @@
 import { performance } from 'node:perf_hooks';
-import { VERSION } from './version.js';
 
 export function buildLavalinkBaseUrl(node) {
   if (node.uri && typeof node.uri === 'string' && node.uri.trim().length > 0) {
@@ -53,7 +52,7 @@ export class LavalinkClient {
         method: 'GET',
         headers: {
           Authorization: String(node.password || ''),
-          'Client-Name': `Spotizen/${VERSION}`
+          'Client-Name': 'Spotizen/1.0.0'
         },
         signal: controller.signal
       });

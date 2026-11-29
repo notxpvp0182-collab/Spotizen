@@ -8,31 +8,27 @@ if [ "$PLATFORM" = "android" ]; then
   cp android/overrides/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
   cp android/overrides/MainActivity.kt android/app/src/main/kotlin/com/spitizen/spitizen/MainActivity.kt
 
-  # Ensure minSdk >= 24 for ExoPlayer + modern foreground mediaPlayback service
   if [ -f android/app/build.gradle.kts ]; then
     sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
-    if ! grep -q "key.properties" android/app/build.gradle.kts; then
+    if [ -f android/key.properties ] && ! grep -q "spitizenRelease" android/app/build.gradle.kts; then
+      sed -i '1i import java.util.Properties' android/app/build.gradle.kts
       cat >> android/app/build.gradle.kts <<'GRADLEEOF'
 
-// Optional Spitizen Release Signing (reads local/CI key.properties only — never committed)
-val spitizenKeyPropsFile = rootProject.file("key.properties")
-if (spitizenKeyPropsFile.exists()) {
-    val props = java.util.Properties().apply {
-        spitizenKeyPropsFile.inputStream().use { load(it) }
-    }
-    android {
-        signingConfigs {
-            create("spitizenRelease") {
-                storeFile = file(props.getProperty("storeFile"))
-                storePassword = props.getProperty("storePassword")
-                keyAlias = props.getProperty("keyAlias")
-                keyPassword = props.getProperty("keyPassword")
-            }
+val spitizenKeyProps = Properties().apply {
+    rootProject.file("key.properties").inputStream().use { load(it) }
+}
+android {
+    signingConfigs {
+        create("spitizenRelease") {
+            storeFile = file(spitizenKeyProps.getProperty("storeFile"))
+            storePassword = spitizenKeyProps.getProperty("storePassword")
+            keyAlias = spitizenKeyProps.getProperty("keyAlias")
+            keyPassword = spitizenKeyProps.getProperty("keyPassword")
         }
-        buildTypes {
-            getByName("release") {
-                signingConfig = signingConfigs.getByName("spitizenRelease")
-            }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("spitizenRelease")
         }
     }
 }

@@ -94,7 +94,7 @@ void main() {
         home: const Scaffold(body: Center(child: SpitizenLogo())),
       ),
     );
-    expect(find.text('Spitizen'), findsOneWidget);
+    expect(find.text('Spotizen'), findsOneWidget);
 
     appState.selectNav(2, libraryTab: 1);
     expect(appState.navIndex, 2);

@@ -11,7 +11,7 @@ class SpitizenLogo extends StatelessWidget {
 
   const SpitizenLogo({
     super.key,
-    this.size = 30,
+    this.size = 32,
     this.showWordmark = true,
     this.accent = const Color(0xFFE50914),
   });
@@ -23,16 +23,16 @@ class SpitizenLogo extends StatelessWidget {
       children: [
         CustomPaint(
           size: Size.square(size),
-          painter: _SpitizenMarkPainter(accent),
+          painter: _SpotifyRedLogoPainter(accent),
         ),
         if (showWordmark) ...[
           const SizedBox(width: 10),
           Text(
-            'Spitizen',
+            'Spotizen',
             style: TextStyle(
-              fontSize: size * 0.68,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.6,
+              fontSize: size * 0.72,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.7,
               color: Colors.white,
             ),
           ),
@@ -42,39 +42,66 @@ class SpitizenLogo extends StatelessWidget {
   }
 }
 
-class _SpitizenMarkPainter extends CustomPainter {
+class _SpotifyRedLogoPainter extends CustomPainter {
   final Color accent;
-  const _SpitizenMarkPainter(this.accent);
+  const _SpotifyRedLogoPainter(this.accent);
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2;
 
-    canvas.drawCircle(center, radius, Paint()..color = accent);
-    canvas.drawCircle(center, radius * 0.78, Paint()..color = const Color(0xFF0A0A0C));
+    // Red circle (Spotify style)
+    final circlePaint = Paint()
+      ..color = accent
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(center, radius, circlePaint);
 
-    void drawWave(double yFactor, double widthFactor, Color color, double strokeFactor) {
-      final paint = Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = size.width * strokeFactor;
-      final rect = Rect.fromCenter(
-        center: Offset(center.dx, center.dy + size.height * yFactor),
-        width: size.width * widthFactor,
-        height: size.height * 0.34,
-      );
-      canvas.drawArc(rect, -math.pi * 0.78, math.pi * 0.56, false, paint);
-    }
+    // Slight clockwise tilt just like the iconic Spotify waves
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(8.5 * math.pi / 180.0);
 
-    drawWave(0.02, 0.92, accent, 0.085);
-    drawWave(0.14, 0.76, Colors.white, 0.075);
-    drawWave(0.26, 0.58, accent, 0.065);
+    final wavePaint = Paint()
+      ..color = const Color(0xFF070709)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    // Top wave (longest & thickest)
+    wavePaint.strokeWidth = size.width * 0.095;
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(0, radius * 0.72), radius: radius * 1.12),
+      -math.pi * 0.68,
+      math.pi * 0.36,
+      false,
+      wavePaint,
+    );
+
+    // Middle wave
+    wavePaint.strokeWidth = size.width * 0.082;
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(0, radius * 0.78), radius: radius * 0.90),
+      -math.pi * 0.67,
+      math.pi * 0.34,
+      false,
+      wavePaint,
+    );
+
+    // Bottom wave
+    wavePaint.strokeWidth = size.width * 0.072;
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(0, radius * 0.84), radius: radius * 0.68),
+      -math.pi * 0.66,
+      math.pi * 0.32,
+      false,
+      wavePaint,
+    );
+
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _SpitizenMarkPainter oldDelegate) =>
+  bool shouldRepaint(covariant _SpotifyRedLogoPainter oldDelegate) =>
       oldDelegate.accent != accent;
 }
 

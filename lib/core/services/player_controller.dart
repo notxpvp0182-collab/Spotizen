@@ -1,3 +1,4 @@
+import 'stream_resolver_service.dart';
 import 'dart:io';
 import 'dart:async';
 import 'dart:math';
@@ -17,6 +18,7 @@ class PlayerController extends ChangeNotifier {
   final StorageService storage;
   final ApiClient api;
   final SpitizenAudioHandler? audioHandler;
+  final StreamResolverService _streamResolver = StreamResolverService();
 
   final List<Track> _queue = [];
   int _currentIndex = -1;
@@ -309,25 +311,46 @@ class PlayerController extends ChangeNotifier {
     }
 
     try {
-      final streamUri = api.buildStreamUri(track, settings);
-      final headers = await api.buildStreamHeaders();
-
-      _crossfadeActive = true;
-      await handler.loadAndPlay(
+      final backendUri = api.buildStreamUri(track, settings);
+      final backendHeaders = await api.buildStreamHeaders();
+      final candidates = await _streamResolver.resolveCandidates(
         track: track,
-        streamUri: streamUri,
-        headers: headers,
+        settings: settings,
+        backendStreamUri: backendUri,
+        backendHeaders: backendHeaders,
       );
-      if (settings.crossfadeSeconds > 0) {
-        await handler.player.setVolume(volume * 0.2);
-        await Future<void>.delayed(const Duration(milliseconds: 220));
+
+      Object? lastErr;
+      bool played = false;
+      for (final candidate in candidates) {
+        try {
+          _activeQualityLabel = candidate.qualityLabel;
+          _crossfadeActive = true;
+          await handler.loadAndPlay(
+            track: track,
+            streamUri: candidate.uri,
+            headers: candidate.headers,
+          );
+          if (settings.crossfadeSeconds > 0) {
+            await handler.player.setVolume(volume * 0.2);
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+          }
+          await handler.player.setVolume(volume);
+          _crossfadeActive = false;
+          played = true;
+          break;
+        } catch (err) {
+          lastErr = err;
+          _crossfadeActive = false;
+        }
       }
-      await handler.player.setVolume(volume);
-      _crossfadeActive = false;
+      if (!played) {
+        throw lastErr ?? Exception('Unable to load audio stream');
+      }
     } catch (e) {
       _crossfadeActive = false;
       _playbackState = SpitizenPlaybackState.error;
-      _errorMessage = 'Playback error: ${e.toString().split('\n').first}';
+      _errorMessage = 'Unable to play track right now. Tap to retry.';
       notifyListeners();
     }
   }

@@ -39,5 +39,6 @@ GRADLEEOF
     sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle
   fi
 
-  echo "Applied Spitizen Android manifest, MainActivity & Gradle overrides."
+  node scripts/generate_icons.js
+  echo "Applied Spotizen Android manifest, MainActivity & Gradle overrides."
 fi

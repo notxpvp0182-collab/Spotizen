@@ -47,6 +47,7 @@ class AppState extends ChangeNotifier {
   })  : _settings = storage.loadSettings(),
         _lavalinkConfig = storage.loadLavalinkConfig() {
     refreshCacheSize();
+    testLavalinkConnection().ignore();
     player.syncNotificationSettings(_settings);
   }
 

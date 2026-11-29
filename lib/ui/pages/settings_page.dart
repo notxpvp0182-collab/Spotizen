@@ -158,13 +158,13 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             ListTile(
               title: const Text('Default Repeat'),
-              trailing: DropdownButton<RepeatMode>(
+              trailing: DropdownButton<SpitizenRepeatMode>(
                 value: settings.defaultRepeat,
                 underline: const SizedBox.shrink(),
                 items: const [
-                  DropdownMenuItem(value: RepeatMode.off, child: Text('Off')),
-                  DropdownMenuItem(value: RepeatMode.all, child: Text('All')),
-                  DropdownMenuItem(value: RepeatMode.one, child: Text('One')),
+                  DropdownMenuItem(value: SpitizenRepeatMode.off, child: Text('Off')),
+                  DropdownMenuItem(value: SpitizenRepeatMode.all, child: Text('All')),
+                  DropdownMenuItem(value: SpitizenRepeatMode.one, child: Text('One')),
                 ],
                 onChanged: (v) {
                   if (v != null) appState.updateSettings(settings.copyWith(defaultRepeat: v));

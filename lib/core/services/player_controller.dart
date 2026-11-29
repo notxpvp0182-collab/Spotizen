@@ -26,7 +26,7 @@ class PlayerController extends ChangeNotifier {
   double _volume = 0.85;
   bool _isMuted = false;
   bool _shuffleEnabled = false;
-  RepeatMode _repeatMode = RepeatMode.off;
+  SpitizenRepeatMode _repeatMode = SpitizenRepeatMode.off;
   String? _errorMessage;
   String _activeQualityLabel = 'Auto';
   bool _isOnMobileData = false;
@@ -69,7 +69,7 @@ class PlayerController extends ChangeNotifier {
   double get volume => _isMuted ? 0.0 : _volume;
   bool get isMuted => _isMuted;
   bool get shuffleEnabled => _shuffleEnabled;
-  RepeatMode get repeatMode => _repeatMode;
+  SpitizenRepeatMode get repeatMode => _repeatMode;
   String? get errorMessage => _errorMessage;
   String get activeQualityLabel => _activeQualityLabel;
   bool get isOnMobileData => _isOnMobileData;
@@ -203,7 +203,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> _handleTrackCompleted() async {
-    if (_repeatMode == RepeatMode.one && currentTrack != null) {
+    if (_repeatMode == SpitizenRepeatMode.one && currentTrack != null) {
       await seek(Duration.zero);
       await play();
       return;
@@ -234,7 +234,7 @@ class PlayerController extends ChangeNotifier {
 
   bool _hasNextTrack() {
     if (_queue.isEmpty) return false;
-    if (_repeatMode == RepeatMode.all || _shuffleEnabled) return true;
+    if (_repeatMode == SpitizenRepeatMode.all || _shuffleEnabled) return true;
     return _currentIndex + 1 < _queue.length;
   }
 
@@ -377,7 +377,7 @@ class PlayerController extends ChangeNotifier {
       _currentIndex = candidate;
     } else if (_currentIndex + 1 < _queue.length) {
       _currentIndex++;
-    } else if (_repeatMode == RepeatMode.all) {
+    } else if (_repeatMode == SpitizenRepeatMode.all) {
       _currentIndex = 0;
     } else {
       return;
@@ -393,7 +393,7 @@ class PlayerController extends ChangeNotifier {
     }
     if (_currentIndex > 0) {
       _currentIndex--;
-    } else if (_repeatMode == RepeatMode.all) {
+    } else if (_repeatMode == SpitizenRepeatMode.all) {
       _currentIndex = _queue.length - 1;
     }
     await _startCurrentTrack();
@@ -433,7 +433,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   void cycleRepeatMode() {
-    _repeatMode = RepeatMode.values[(_repeatMode.index + 1) % RepeatMode.values.length];
+    _repeatMode = SpitizenRepeatMode.values[(_repeatMode.index + 1) % SpitizenRepeatMode.values.length];
     notifyListeners();
   }
 

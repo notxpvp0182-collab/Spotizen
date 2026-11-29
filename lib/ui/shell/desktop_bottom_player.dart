@@ -180,11 +180,11 @@ class _DesktopBottomPlayerState extends State<DesktopBottomPlayer> {
                       visualDensity: VisualDensity.compact,
                       tooltip: 'Repeat',
                       icon: Icon(
-                        player.repeatMode == RepeatMode.one
+                        player.repeatMode == SpitizenRepeatMode.one
                             ? Icons.repeat_one_rounded
                             : Icons.repeat_rounded,
                         size: 19,
-                        color: player.repeatMode == RepeatMode.off
+                        color: player.repeatMode == SpitizenRepeatMode.off
                             ? colors.textSecondary
                             : colors.accent,
                       ),

@@ -324,10 +324,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                             IconButton(
                               tooltip: 'Repeat',
                               icon: Icon(
-                                player.repeatMode == RepeatMode.one
+                                player.repeatMode == SpitizenRepeatMode.one
                                     ? Icons.repeat_one_rounded
                                     : Icons.repeat_rounded,
-                                color: player.repeatMode == RepeatMode.off
+                                color: player.repeatMode == SpitizenRepeatMode.off
                                     ? colors.textSecondary
                                     : colors.accent,
                               ),

@@ -26,7 +26,7 @@ enum AudioQualityMode {
 
 enum ImageQualityMode { auto, high, medium, low }
 
-enum RepeatMode { off, all, one }
+enum SpitizenRepeatMode { off, all, one }
 
 enum LavalinkConfigMode { backendDefault, customUri, customHost }
 
@@ -134,7 +134,7 @@ class AppSettings {
   // Playback
   final bool autoplay;
   final bool defaultShuffle;
-  final RepeatMode defaultRepeat;
+  final SpitizenRepeatMode defaultRepeat;
   final int crossfadeSeconds;
 
   // Audio & Data Saver
@@ -163,7 +163,7 @@ class AppSettings {
     this.compactMode = false,
     this.autoplay = true,
     this.defaultShuffle = false,
-    this.defaultRepeat = RepeatMode.off,
+    this.defaultRepeat = SpitizenRepeatMode.off,
     this.crossfadeSeconds = 0,
     this.audioQuality = AudioQualityMode.auto,
     this.dataSaverEnabled = false,
@@ -204,7 +204,7 @@ class AppSettings {
     bool? compactMode,
     bool? autoplay,
     bool? defaultShuffle,
-    RepeatMode? defaultRepeat,
+    SpitizenRepeatMode? defaultRepeat,
     int? crossfadeSeconds,
     AudioQualityMode? audioQuality,
     bool? dataSaverEnabled,
@@ -250,7 +250,7 @@ class AppSettings {
       compactMode: json['compactMode'] as bool? ?? false,
       autoplay: json['autoplay'] as bool? ?? true,
       defaultShuffle: json['defaultShuffle'] as bool? ?? false,
-      defaultRepeat: RepeatMode.values[(json['defaultRepeat'] as num?)?.toInt().clamp(0, 2) ?? 0],
+      defaultRepeat: SpitizenRepeatMode.values[(json['defaultRepeat'] as num?)?.toInt().clamp(0, 2) ?? 0],
       crossfadeSeconds: (json['crossfadeSeconds'] as num?)?.toInt().clamp(0, 12) ?? 0,
       audioQuality:
           AudioQualityMode.values[(json['audioQuality'] as num?)?.toInt().clamp(0, 2) ?? 0],

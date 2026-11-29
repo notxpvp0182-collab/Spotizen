@@ -24,17 +24,17 @@ jobs:
           cache: true
       - name: Generate Android runner & apply Spotizen config
         run: |
-          flutter create --platforms=android --org com.spitizen --project-name spitizen .
+          flutter create --platforms=android --org com.spotizen --project-name spotizen .
           rm -f test/widget_test.dart
           bash scripts/apply_platform_config.sh android
       - name: Install dependencies, analyze & test
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
-          flutter test test/spitizen_test.dart
+          flutter test test/spotizen_test.dart
       - name: Build Android Release APK
         run: |
-          flutter build apk --release --dart-define="SPITIZEN_API_URL=http://node1.nitrobd.cloud:6449"
+          flutter build apk --release --dart-define="SPOTIZEN_API_URL=http://node1.nitrobd.cloud:6449"
           cp build/app/outputs/flutter-apk/app-release.apk Spotizen-Android.apk
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
@@ -46,8 +46,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v2.0.0"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Spotizen v2.0.0" --notes "Spotizen Official Android APK & Windows Setup EXE" || true
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          TAG="v$VERSION"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Spotizen $VERSION" --notes "Spotizen $VERSION - Android APK and Windows Setup EXE" || true
           gh release upload "$TAG" Spotizen-Android.apk --clobber
 
   build-windows:
@@ -63,18 +64,18 @@ jobs:
       - name: Generate Windows runner & apply Spotizen branding
         shell: pwsh
         run: |
-          flutter create --platforms=windows --org com.spitizen --project-name spitizen .
+          flutter create --platforms=windows --org com.spotizen --project-name spotizen .
           if (Test-Path "test/widget_test.dart") { Remove-Item -Force "test/widget_test.dart" }
           pwsh -File windows/overrides/branding.ps1
       - name: Install dependencies, analyze & test
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
-          flutter test test/spitizen_test.dart
+          flutter test test/spotizen_test.dart
       - name: Build Windows Release & Compile Spotizen-Setup.exe
         shell: pwsh
         run: |
-          flutter build windows --release --dart-define="SPITIZEN_API_URL=http://node1.nitrobd.cloud:6449"
+          flutter build windows --release --dart-define="SPOTIZEN_API_URL=http://node1.nitrobd.cloud:6449"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
@@ -95,9 +96,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "v2.0.0"
+          $ver = ((Select-String -Path pubspec.yaml -Pattern '^version:').Line -replace 'version:\s*','' -replace '\+.*','').Trim()
+          $tag = "v$ver"
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "Spotizen v2.0.0" --notes "Spotizen Official Android APK & Windows Setup EXE"
+            gh release create $tag --title "Spotizen $ver" --notes "Spotizen $ver - Android APK and Windows Setup EXE"
           }
           gh release upload $tag Spotizen-Setup.exe --clobber

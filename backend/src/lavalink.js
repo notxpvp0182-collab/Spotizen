@@ -38,6 +38,8 @@ export function normalizeTrack(raw, fallbackAlbum = '') {
 export class LavalinkClient {
   constructor(defaultNode) {
     this.defaultNode = defaultNode;
+    // Remembers nodes without the LavaSearch plugin so we stop wasting a request on every search.
+    this.noLavaSearchUntil = new Map();
   }
 
   async request(path, { node = this.defaultNode, timeoutMs = 8000 } = {}) {
@@ -50,7 +52,7 @@ export class LavalinkClient {
         method: 'GET',
         headers: {
           Authorization: String(node.password || ''),
-          'Client-Name': 'Spitizen/1.0.0'
+          'Client-Name': 'Spotizen/1.0.0'
         },
         signal: controller.signal
       });
@@ -111,11 +113,11 @@ export class LavalinkClient {
     }
   }
 
-  async loadTracks(identifier, node = this.defaultNode) {
+  async loadTracks(identifier, node = this.defaultNode, timeoutMs = 7000) {
     const encodedId = encodeURIComponent(identifier);
     const { response } = await this.request(`/v4/loadtracks?identifier=${encodedId}`, {
       node,
-      timeoutMs: 10000
+      timeoutMs
     });
     if (!response.ok) {
       throw new Error(`Lavalink loadtracks failed with HTTP ${response.status}`);
@@ -146,12 +148,23 @@ export class LavalinkClient {
     }
 
     // Attempt LavaSearch plugin first; gracefully fall back to /v4/loadtracks
+    let nodeKey = '';
     try {
+      nodeKey = buildLavalinkBaseUrl(node);
+    } catch {
+      nodeKey = '';
+    }
+    const skipLavaSearch = (this.noLavaSearchUntil.get(nodeKey) || 0) > Date.now();
+    try {
+      if (skipLavaSearch) throw new Error('LavaSearch unavailable');
       const lavaTypes = 'track,album,artist,playlist';
       const { response } = await this.request(
         `/v4/loadsearch?query=${encodeURIComponent(`ytmsearch:${trimmed}`)}&types=${lavaTypes}`,
-        { node, timeoutMs: 5000 }
+        { node, timeoutMs: 3500 }
       );
+      if (!response.ok) {
+        this.noLavaSearchUntil.set(nodeKey, Date.now() + 10 * 60 * 1000);
+      }
       if (response.ok && response.status !== 204) {
         const data = await response.json();
         const songs = (data?.tracks || []).map((t) => normalizeTrack(t));
@@ -181,6 +194,9 @@ export class LavalinkClient {
         return this._sliceByType({ songs, artists, albums, playlists }, type, limit, offset);
       }
     } catch {
+      if (!skipLavaSearch && nodeKey) {
+        this.noLavaSearchUntil.set(nodeKey, Date.now() + 2 * 60 * 1000);
+      }
       // Fallback to standard Lavalink v4 /v4/loadtracks search
     }
 
@@ -188,7 +204,7 @@ export class LavalinkClient {
     let tracks = [];
     for (const prefix of prefixes) {
       try {
-        const res = await this.loadTracks(`${prefix}${trimmed}`, node);
+        const res = await this.loadTracks(`${prefix}${trimmed}`, node, 6000);
         if (res.tracks.length > 0) {
           tracks = res.tracks;
           break;

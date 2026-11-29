@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/settings_models.dart';
 
-class SpitizenColors {
+class SpotizenColors {
   final Color background;
   final Color sidebar;
   final Color card;
@@ -12,7 +12,7 @@ class SpitizenColors {
   final Color textSecondary;
   final Color textMuted;
 
-  const SpitizenColors({
+  const SpotizenColors({
     required this.background,
     required this.sidebar,
     required this.card,
@@ -24,10 +24,10 @@ class SpitizenColors {
     required this.textMuted,
   });
 
-  static SpitizenColors fromSettings(AppSettings settings) {
+  static SpotizenColors fromSettings(AppSettings settings) {
     final accent = settings.redAccent.color;
     if (settings.amoledMode) {
-      return SpitizenColors(
+      return SpotizenColors(
         background: const Color(0xFF000000),
         sidebar: const Color(0xFF060608),
         card: const Color(0xFF0E0E12),
@@ -41,7 +41,7 @@ class SpitizenColors {
     }
     if (!settings.darkMode) {
       // Graphite Dark Variant — stays faithful to Red + Dark identity with lighter charcoal lift
-      return SpitizenColors(
+      return SpotizenColors(
         background: const Color(0xFF141418),
         sidebar: const Color(0xFF1A1A20),
         card: const Color(0xFF22222A),
@@ -53,7 +53,7 @@ class SpitizenColors {
         textMuted: const Color(0xFF83838E),
       );
     }
-    return SpitizenColors(
+    return SpotizenColors(
       background: const Color(0xFF0A0A0C),
       sidebar: const Color(0xFF101014),
       card: const Color(0xFF17171C),
@@ -67,9 +67,9 @@ class SpitizenColors {
   }
 }
 
-class SpitizenTheme {
+class SpotizenTheme {
   static ThemeData build(AppSettings settings) {
-    final c = SpitizenColors.fromSettings(settings);
+    final c = SpotizenColors.fromSettings(settings);
     final density = settings.compactMode ? VisualDensity.compact : VisualDensity.standard;
 
     return ThemeData(

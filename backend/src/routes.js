@@ -1,6 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import { LRUCache } from 'lru-cache';
 import { logError } from './logger.js';
+import { UpdateService } from './updates.js';
 
 const HOME_SEED_QUERIES = [
   { key: 'popular', query: 'top hits global music' },
@@ -23,11 +26,11 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
   }
 
   function resolveNodeFromRequest(req) {
-    const customUri = req.header('x-spitizen-lavalink-uri');
-    const customHost = req.header('x-spitizen-lavalink-host');
-    const customPort = req.header('x-spitizen-lavalink-port');
-    const customSecure = req.header('x-spitizen-lavalink-secure');
-    const customPassword = req.header('x-spitizen-lavalink-auth');
+    const customUri = req.header('x-spotizen-lavalink-uri');
+    const customHost = req.header('x-spotizen-lavalink-host');
+    const customPort = req.header('x-spotizen-lavalink-port');
+    const customSecure = req.header('x-spotizen-lavalink-secure');
+    const customPassword = req.header('x-spotizen-lavalink-auth');
 
     if (customUri || customHost) {
       return {
@@ -46,7 +49,7 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
     const health = await lavalinkClient.checkHealth(config.lavalink);
     res.json({
       service: 'Spotizen Backend',
-      version: '2.0.0',
+      version: '2.1.0',
       uptimeSeconds: Math.round(process.uptime()),
       innertubeReady: streamResolver.innertubeReady,
       cachedStreams: streamResolver.urlCache.size,
@@ -85,38 +88,86 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
     });
   });
 
+  // ---- Home feed: instant from memory/disk, refreshed quietly in the background ----
+  const HOME_FRESH_MS = 8 * 60 * 1000;
+  const HOME_STALE_MS = 12 * 60 * 60 * 1000;
+  const HOME_LIMITS = [14, 8, 12];
+  const homeStore = new Map();
+  const cacheDir = path.join(process.cwd(), 'cache');
+
+  async function buildHome(limit, node) {
+    const [popRes, recRes] = await Promise.all([
+      lavalinkClient.search(HOME_SEED_QUERIES[0].query, { limit, node }),
+      lavalinkClient.search(HOME_SEED_QUERIES[1].query, { limit, node })
+    ]);
+    return {
+      quickPicks: [...popRes.songs.slice(0, 3), ...recRes.songs.slice(0, 3)],
+      recommended: recRes.songs.slice(0, limit),
+      popular: popRes.songs.slice(0, limit),
+      albums: [...popRes.albums, ...recRes.albums].slice(0, limit),
+      artists: [...popRes.artists, ...recRes.artists].slice(0, limit),
+      playlists: [...popRes.playlists, ...recRes.playlists].slice(0, 8),
+      fromCache: false
+    };
+  }
+
+  function refreshHome(limit) {
+    return singleFlight(`home-refresh:${limit}`, async () => {
+      const built = await buildHome(limit, config.lavalink);
+      if (built.popular.length > 0) {
+        const entry = { data: built, at: Date.now() };
+        homeStore.set(limit, entry);
+        if (config.warmup) {
+          fs.promises
+            .mkdir(cacheDir, { recursive: true })
+            .then(() => fs.promises.writeFile(path.join(cacheDir, `home-${limit}.json`), JSON.stringify(entry)))
+            .catch(() => {});
+        }
+        try {
+          streamResolver.prefetchTracks(built.quickPicks, config.lavalink);
+        } catch (err) {
+          logError('home prefetch', err);
+        }
+      }
+      return built;
+    });
+  }
+
+  if (config.warmup) {
+    // Restore the last feed from disk so the very first request after a restart is instant.
+    for (const limit of HOME_LIMITS) {
+      try {
+        const raw = fs.readFileSync(path.join(cacheDir, `home-${limit}.json`), 'utf8');
+        const entry = JSON.parse(raw);
+        if (entry?.data?.popular?.length > 0) homeStore.set(limit, entry);
+      } catch {
+        // no saved feed yet
+      }
+    }
+    const warm = async () => {
+      for (const limit of HOME_LIMITS) {
+        await refreshHome(limit).catch((err) => logError('home warm-up', err));
+      }
+    };
+    setTimeout(warm, 500).unref();
+    setInterval(warm, HOME_FRESH_MS).unref();
+  }
+
   router.get('/home', async (req, res) => {
     const limit = Math.min(25, Math.max(4, Number(req.query.limit || 12)));
     const node = resolveNodeFromRequest(req);
     const isCustom = node !== config.lavalink;
-    const cacheKey = `home:${limit}`;
-
-    if (!isCustom && cache.has(cacheKey)) {
-      return res.json({ ...cache.get(cacheKey), fromCache: true });
-    }
 
     try {
-      const payload = await singleFlight(isCustom ? `custom-home-${Date.now()}` : cacheKey, async () => {
-        const [popRes, recRes] = await Promise.all([
-          lavalinkClient.search(HOME_SEED_QUERIES[0].query, { limit, node }),
-          lavalinkClient.search(HOME_SEED_QUERIES[1].query, { limit, node })
-        ]);
-        const built = {
-          quickPicks: [...popRes.songs.slice(0, 3), ...recRes.songs.slice(0, 3)],
-          recommended: recRes.songs.slice(0, limit),
-          popular: popRes.songs.slice(0, limit),
-          albums: [...popRes.albums, ...recRes.albums].slice(0, limit),
-          artists: [...popRes.artists, ...recRes.artists].slice(0, limit),
-          playlists: [...popRes.playlists, ...recRes.playlists].slice(0, 8),
-          fromCache: false
-        };
-        if (!isCustom && built.popular.length > 0) {
-          cache.set(cacheKey, built);
-          streamResolver.prefetchTracks(built.quickPicks, node);
-        }
-        return built;
-      });
-      return res.json(payload);
+      if (isCustom) {
+        return res.json(await buildHome(limit, node));
+      }
+      const entry = homeStore.get(limit);
+      if (entry && Date.now() - entry.at <= HOME_STALE_MS) {
+        if (Date.now() - entry.at > HOME_FRESH_MS) refreshHome(limit).catch(() => {});
+        return res.json({ ...entry.data, fromCache: true });
+      }
+      return res.json(await refreshHome(limit));
     } catch (err) {
       logError('GET /api/home', err);
       return res.status(502).json({ error: 'Unable to load home feed', details: err?.message });
@@ -196,6 +247,34 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
     } catch (err) {
       logError('GET /api/album', err, { id, title });
       return res.status(502).json({ error: err?.message || 'Failed to load album' });
+    }
+  });
+
+  // ---- App updates (private GitHub repo, token stays on this server) ----
+  const updates = new UpdateService({ token: config.githubToken, repo: config.githubRepo });
+
+  router.get('/update/latest', async (req, res) => {
+    const platform = String(req.query.platform || 'android') === 'windows' ? 'windows' : 'android';
+    const current = String(req.query.current || '0.0.0');
+    if (!updates.configured) {
+      return res.json({ updateAvailable: false, configured: false });
+    }
+    try {
+      return res.json({ configured: true, ...(await updates.check(platform, current)) });
+    } catch (err) {
+      logError('GET /api/update/latest', err);
+      return res.status(502).json({ error: 'Unable to check for updates' });
+    }
+  });
+
+  router.get('/update/download/:platform', async (req, res) => {
+    if (!updates.configured) return res.status(503).json({ error: 'Updates are not configured' });
+    const platform = req.params.platform === 'windows' ? 'windows' : 'android';
+    try {
+      await updates.pipeAsset(req, res, platform);
+    } catch (err) {
+      if (err?.name !== 'AbortError') logError('GET /api/update/download', err);
+      if (!res.headersSent) res.status(502).json({ error: 'Update download failed' });
     }
   });
 

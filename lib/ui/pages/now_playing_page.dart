@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import '../../core/models/settings_models.dart';
 import '../../core/services/app_state.dart';
 import '../../core/services/player_controller.dart';
-import '../../core/theme/spitizen_theme.dart';
-import '../widgets/spitizen_artwork.dart';
+import '../../core/theme/spotizen_theme.dart';
+import '../widgets/spotizen_artwork.dart';
 import '../widgets/track_tile.dart';
 import 'queue_sheet.dart';
 
@@ -80,7 +80,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     return ListenableBuilder(
       listenable: Listenable.merge([appState, appState.player]),
       builder: (context, _) {
-        final colors = SpitizenColors.fromSettings(appState.settings);
+        final colors = SpotizenColors.fromSettings(appState.settings);
         final player = appState.player;
         final track = player.currentTrack;
         final size = MediaQuery.sizeOf(context);
@@ -219,7 +219,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                               ),
                             ],
                           ),
-                          child: SpitizenArtwork(
+                          child: SpotizenArtwork(
                             url: track.artworkUrl,
                             size: artSize,
                             borderRadius: BorderRadius.circular(18),
@@ -278,7 +278,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                             ),
                           ],
                         ),
-                        if (player.playbackState == SpitizenPlaybackState.error &&
+                        if (player.playbackState == SpotizenPlaybackState.error &&
                             player.errorMessage != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
@@ -312,7 +312,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                               ),
                               if (player.isLoadingOrBuffering)
                                 Text(
-                                  player.playbackState == SpitizenPlaybackState.loading
+                                  player.playbackState == SpotizenPlaybackState.loading
                                       ? 'Loading ${player.loadingPercent}%'
                                       : 'Buffering ${player.loadingPercent}%',
                                   style: TextStyle(fontSize: 11.5, color: colors.accent),
@@ -384,10 +384,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                             IconButton(
                               tooltip: 'Repeat',
                               icon: Icon(
-                                player.repeatMode == SpitizenRepeatMode.one
+                                player.repeatMode == SpotizenRepeatMode.one
                                     ? Icons.repeat_one_rounded
                                     : Icons.repeat_rounded,
-                                color: player.repeatMode == SpitizenRepeatMode.off
+                                color: player.repeatMode == SpotizenRepeatMode.off
                                     ? colors.textSecondary
                                     : colors.accent,
                               ),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
-import '../widgets/spitizen_artwork.dart';
+import '../../core/theme/spotizen_theme.dart';
+import '../widgets/spotizen_artwork.dart';
 
 Future<void> showQueueSheet(BuildContext context, AppState appState) {
   return showModalBottomSheet<void>(
@@ -21,7 +21,7 @@ class QueueSheetContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
 
     return ListenableBuilder(
       listenable: appState.player,
@@ -107,7 +107,7 @@ class QueueSheetContent extends StatelessWidget {
                       ),
                       child: ListTile(
                         dense: true,
-                        leading: SpitizenArtwork(
+                        leading: SpotizenArtwork(
                           url: track.artworkUrl,
                           size: 44,
                           appState: appState,

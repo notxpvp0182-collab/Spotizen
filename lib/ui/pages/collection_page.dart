@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
-import '../widgets/spitizen_artwork.dart';
+import '../../core/theme/spotizen_theme.dart';
+import '../widgets/spotizen_artwork.dart';
 import '../widgets/track_tile.dart';
 
 class CollectionPage extends StatefulWidget {
@@ -63,7 +63,7 @@ class _CollectionPageState extends State<CollectionPage> {
   @override
   Widget build(BuildContext context) {
     final appState = widget.appState;
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final route = widget.route;
 
     PlaylistItem? userPlaylist;
@@ -154,7 +154,7 @@ class _CollectionPageState extends State<CollectionPage> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  SpitizenArtwork(
+                  SpotizenArtwork(
                     url: artwork,
                     size: 132,
                     circular: isCircular,

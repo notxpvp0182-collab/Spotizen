@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/models/settings_models.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
-import '../widgets/spitizen_artwork.dart';
+import '../../core/theme/spotizen_theme.dart';
+import '../widgets/spotizen_artwork.dart';
 
 class SettingsPage extends StatefulWidget {
   final AppState appState;
@@ -83,7 +83,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final appState = widget.appState;
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final isDesktop = MediaQuery.sizeOf(context).width >= AppConstants.desktopBreakpoint;
 
     if (isDesktop) {
@@ -187,7 +187,7 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _buildMobileCategoryList(SpitizenColors colors) {
+  Widget _buildMobileCategoryList(SpotizenColors colors) {
     final health = widget.appState.lavalinkHealth;
     return ListView(
       key: const ValueKey('mobile_category_list'),
@@ -260,7 +260,7 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _buildCategoryDetail(int index, SpitizenColors colors, {required bool isDesktop}) {
+  Widget _buildCategoryDetail(int index, SpotizenColors colors, {required bool isDesktop}) {
     final title = _categories[index].title;
     return ListView(
       key: ValueKey('cat_detail_$index'),
@@ -294,7 +294,7 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  List<Widget> _buildCategoryControls(int index, AppSettings settings, SpitizenColors colors) {
+  List<Widget> _buildCategoryControls(int index, AppSettings settings, SpotizenColors colors) {
     final appState = widget.appState;
     final player = appState.player;
 
@@ -371,13 +371,13 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           ListTile(
             title: const Text('Repeat Mode', style: TextStyle(fontWeight: FontWeight.w600)),
-            trailing: DropdownButton<SpitizenRepeatMode>(
+            trailing: DropdownButton<SpotizenRepeatMode>(
               value: settings.defaultRepeat,
               underline: const SizedBox.shrink(),
               items: const [
-                DropdownMenuItem(value: SpitizenRepeatMode.off, child: Text('Off')),
-                DropdownMenuItem(value: SpitizenRepeatMode.all, child: Text('All')),
-                DropdownMenuItem(value: SpitizenRepeatMode.one, child: Text('One')),
+                DropdownMenuItem(value: SpotizenRepeatMode.off, child: Text('Off')),
+                DropdownMenuItem(value: SpotizenRepeatMode.all, child: Text('All')),
+                DropdownMenuItem(value: SpotizenRepeatMode.one, child: Text('One')),
               ],
               onChanged: (v) {
                 if (v != null) appState.updateSettings(settings.copyWith(defaultRepeat: v));
@@ -708,7 +708,7 @@ class _SettingsPageState extends State<SettingsPage> {
             padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
             child: Column(
               children: [
-                SpitizenLogo(size: 62, showWordmark: false, accent: colors.accent),
+                SpotizenLogo(size: 62, showWordmark: false, accent: colors.accent),
                 const SizedBox(height: 12),
                 const Text(
                   AppConstants.appName,
@@ -749,7 +749,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
 class _CleanLavalinkBadge extends StatelessWidget {
   final LavalinkHealthResult health;
-  final SpitizenColors colors;
+  final SpotizenColors colors;
   const _CleanLavalinkBadge({required this.health, required this.colors});
 
   @override

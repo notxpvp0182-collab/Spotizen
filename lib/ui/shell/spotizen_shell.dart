@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
+import '../../core/theme/spotizen_theme.dart';
 import '../pages/collection_page.dart';
 import '../pages/home_page.dart';
 import '../pages/library_page.dart';
 import '../pages/search_page.dart';
 import '../pages/settings_page.dart';
 import 'desktop_bottom_player.dart';
+import 'desktop_now_playing_panel.dart';
 import 'desktop_sidebar.dart';
 import 'mobile_mini_player.dart';
 
@@ -40,16 +41,18 @@ class _FocusSearchIntent extends Intent {
   const _FocusSearchIntent();
 }
 
-class SpitizenShell extends StatefulWidget {
+class SpotizenShell extends StatefulWidget {
   final AppState appState;
-  const SpitizenShell({super.key, required this.appState});
+  const SpotizenShell({super.key, required this.appState});
 
   @override
-  State<SpitizenShell> createState() => _SpitizenShellState();
+  State<SpotizenShell> createState() => _SpotizenShellState();
 }
 
-class _SpitizenShellState extends State<SpitizenShell> {
+class _SpotizenShellState extends State<SpotizenShell> {
   final FocusNode _searchFocusNode = FocusNode();
+  bool _panelOpen = true;
+  String? _lastPanelTrackId;
 
   @override
   void dispose() {
@@ -113,7 +116,7 @@ class _SpitizenShellState extends State<SpitizenShell> {
     return ListenableBuilder(
       listenable: Listenable.merge([appState, appState.player]),
       builder: (context, _) {
-        final colors = SpitizenColors.fromSettings(appState.settings);
+        final colors = SpotizenColors.fromSettings(appState.settings);
         final isDesktop = MediaQuery.sizeOf(context).width >= AppConstants.desktopBreakpoint;
 
         return PopScope(
@@ -201,7 +204,14 @@ class _SpitizenShellState extends State<SpitizenShell> {
     );
   }
 
-  Widget _buildDesktopScaffold(AppState appState, SpitizenColors colors) {
+  Widget _buildDesktopScaffold(AppState appState, SpotizenColors colors) {
+    final track = appState.player.currentTrack;
+    // A new song reopens the panel if it was closed.
+    if (track?.id != _lastPanelTrackId) {
+      _lastPanelTrackId = track?.id;
+      if (track != null) _panelOpen = true;
+    }
+    final showPanel = track != null && _panelOpen && MediaQuery.sizeOf(context).width >= 1100;
     return Scaffold(
       backgroundColor: colors.background,
       body: Column(
@@ -222,6 +232,11 @@ class _SpitizenShellState extends State<SpitizenShell> {
                     child: _buildAnimatedMainView(appState),
                   ),
                 ),
+                if (showPanel)
+                  DesktopNowPlayingPanel(
+                    appState: appState,
+                    onClose: () => setState(() => _panelOpen = false),
+                  ),
               ],
             ),
           ),
@@ -231,7 +246,7 @@ class _SpitizenShellState extends State<SpitizenShell> {
     );
   }
 
-  Widget _buildMobileScaffold(AppState appState, SpitizenColors colors) {
+  Widget _buildMobileScaffold(AppState appState, SpotizenColors colors) {
     final bottomIndex = appState.navIndex.clamp(0, 2);
 
     return Scaffold(

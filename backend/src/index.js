@@ -25,7 +25,7 @@ export function createApp(customConfig) {
       max: 600,
       standardHeaders: true,
       legacyHeaders: false,
-      skip: (req) => req.path.startsWith('/stream/') || req.path.startsWith('/download/')
+      skip: (req) => req.path.startsWith('/stream/') || req.path.startsWith('/download/') || req.path.startsWith('/update/download/')
     })
   );
 

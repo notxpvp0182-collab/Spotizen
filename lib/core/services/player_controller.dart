@@ -15,12 +15,12 @@ import 'download_service.dart';
 import 'storage_service.dart';
 import 'stream_resolver_service.dart';
 
-enum SpitizenPlaybackState { stopped, loading, buffering, playing, paused, error }
+enum SpotizenPlaybackState { stopped, loading, buffering, playing, paused, error }
 
 class PlayerController extends ChangeNotifier {
   final StorageService storage;
   final ApiClient api;
-  final SpitizenAudioHandler? audioHandler;
+  final SpotizenAudioHandler? audioHandler;
   final DownloadService? downloadService;
   final StreamResolverService streamResolver = StreamResolverService();
   final AudioCacheService audioCache = AudioCacheService();
@@ -30,7 +30,7 @@ class PlayerController extends ChangeNotifier {
   final List<Track> _queue = [];
   int _currentIndex = -1;
   int _playRequestId = 0;
-  SpitizenPlaybackState _playbackState = SpitizenPlaybackState.stopped;
+  SpotizenPlaybackState _playbackState = SpotizenPlaybackState.stopped;
   Duration _position = Duration.zero;
   Duration _bufferedPosition = Duration.zero;
   Duration _duration = Duration.zero;
@@ -38,7 +38,7 @@ class PlayerController extends ChangeNotifier {
   double _playbackSpeed = 1.0;
   bool _isMuted = false;
   bool _shuffleEnabled = false;
-  SpitizenRepeatMode _repeatMode = SpitizenRepeatMode.off;
+  SpotizenRepeatMode _repeatMode = SpotizenRepeatMode.off;
   String? _errorMessage;
   String _activeQualityLabel = 'Auto';
   bool _isOnMobileData = false;
@@ -71,19 +71,19 @@ class PlayerController extends ChangeNotifier {
   int get currentIndex => _currentIndex;
   Track? get currentTrack =>
       (_currentIndex >= 0 && _currentIndex < _queue.length) ? _queue[_currentIndex] : null;
-  SpitizenPlaybackState get playbackState => _playbackState;
-  bool get isPlaying => _playbackState == SpitizenPlaybackState.playing;
+  SpotizenPlaybackState get playbackState => _playbackState;
+  bool get isPlaying => _playbackState == SpotizenPlaybackState.playing;
   int get loadingPercent {
-    if (_playbackState == SpitizenPlaybackState.playing) return 100;
-    if (_playbackState == SpitizenPlaybackState.buffering && duration.inMilliseconds > 0) {
+    if (_playbackState == SpotizenPlaybackState.playing) return 100;
+    if (_playbackState == SpotizenPlaybackState.buffering && duration.inMilliseconds > 0) {
       return ((_bufferedPosition.inMilliseconds / duration.inMilliseconds) * 100).round().clamp(10, 99);
     }
     return _loadStagePercent.clamp(0, 100);
   }
 
   bool get isLoadingOrBuffering =>
-      _playbackState == SpitizenPlaybackState.loading ||
-      _playbackState == SpitizenPlaybackState.buffering;
+      _playbackState == SpotizenPlaybackState.loading ||
+      _playbackState == SpotizenPlaybackState.buffering;
   Duration get position => _position;
   Duration get bufferedPosition => _bufferedPosition;
   Duration get duration =>
@@ -92,7 +92,7 @@ class PlayerController extends ChangeNotifier {
   double get playbackSpeed => _playbackSpeed;
   bool get isMuted => _isMuted;
   bool get shuffleEnabled => _shuffleEnabled;
-  SpitizenRepeatMode get repeatMode => _repeatMode;
+  SpotizenRepeatMode get repeatMode => _repeatMode;
   String? get errorMessage => _errorMessage;
   String get activeQualityLabel => _activeQualityLabel;
   bool get isOnMobileData => _isOnMobileData;
@@ -165,20 +165,20 @@ class PlayerController extends ChangeNotifier {
 
     _subs.add(player.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.loading) {
-        _playbackState = SpitizenPlaybackState.loading;
+        _playbackState = SpotizenPlaybackState.loading;
       } else if (state.processingState == ProcessingState.buffering) {
-        _playbackState = SpitizenPlaybackState.buffering;
+        _playbackState = SpotizenPlaybackState.buffering;
       } else if (state.processingState == ProcessingState.idle) {
-        if (_playbackState != SpitizenPlaybackState.error &&
-            _playbackState != SpitizenPlaybackState.loading) {
-          _playbackState = SpitizenPlaybackState.stopped;
+        if (_playbackState != SpotizenPlaybackState.error &&
+            _playbackState != SpotizenPlaybackState.loading) {
+          _playbackState = SpotizenPlaybackState.stopped;
         }
       } else if (state.playing) {
-        _playbackState = SpitizenPlaybackState.playing;
+        _playbackState = SpotizenPlaybackState.playing;
         _errorMessage = null;
       } else {
-        if (_playbackState != SpitizenPlaybackState.loading) {
-          _playbackState = SpitizenPlaybackState.paused;
+        if (_playbackState != SpotizenPlaybackState.loading) {
+          _playbackState = SpotizenPlaybackState.paused;
         }
       }
       syncDiscordPresence();
@@ -236,7 +236,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> _handleTrackCompleted() async {
-    if (_repeatMode == SpitizenRepeatMode.one && currentTrack != null) {
+    if (_repeatMode == SpotizenRepeatMode.one && currentTrack != null) {
       await seek(Duration.zero);
       await play();
       return;
@@ -261,13 +261,13 @@ class PlayerController extends ChangeNotifier {
         }
       } catch (_) {}
     }
-    _playbackState = SpitizenPlaybackState.stopped;
+    _playbackState = SpotizenPlaybackState.stopped;
     notifyListeners();
   }
 
   bool _hasNextTrack() {
     if (_queue.isEmpty) return false;
-    if (_repeatMode == SpitizenRepeatMode.all || _shuffleEnabled) return true;
+    if (_repeatMode == SpotizenRepeatMode.all || _shuffleEnabled) return true;
     return _currentIndex + 1 < _queue.length;
   }
 
@@ -349,7 +349,7 @@ class PlayerController extends ChangeNotifier {
     }
 
     _errorMessage = null;
-    _playbackState = SpitizenPlaybackState.loading;
+    _playbackState = SpotizenPlaybackState.loading;
     _position = Duration.zero;
     _bufferedPosition = Duration.zero;
     _duration = track.duration;
@@ -360,7 +360,7 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
 
     if (handler == null) {
-      _playbackState = SpitizenPlaybackState.error;
+      _playbackState = SpotizenPlaybackState.error;
       _errorMessage = 'Audio engine unavailable';
       notifyListeners();
       return;
@@ -401,12 +401,20 @@ class PlayerController extends ChangeNotifier {
           notifyListeners();
           _activeQualityLabel = candidate.qualityLabel;
           _crossfadeActive = true;
-          await handler.loadAndPlay(
-            track: track,
-            streamUri: candidate.uri,
-            headers: candidate.headers,
-            isLocalFile: candidate.isLocalFile,
-          );
+          // A source that hangs must never freeze the player at 75%: give up and try the next one.
+          final isLastCandidate = identical(candidate, candidates.last);
+          await handler
+              .loadAndPlay(
+                track: track,
+                streamUri: candidate.uri,
+                headers: candidate.headers,
+                isLocalFile: candidate.isLocalFile,
+              )
+              .timeout(
+                candidate.isLocalFile
+                    ? const Duration(seconds: 8)
+                    : Duration(seconds: isLastCandidate ? 14 : 6),
+              );
           if (reqId != _playRequestId) return;
           if (_playbackSpeed != 1.0) {
             await handler.setSpeed(_playbackSpeed);
@@ -437,7 +445,7 @@ class PlayerController extends ChangeNotifier {
     } catch (e) {
       if (reqId != _playRequestId) return;
       _crossfadeActive = false;
-      _playbackState = SpitizenPlaybackState.error;
+      _playbackState = SpotizenPlaybackState.error;
       final detail = e.toString().replaceFirst('Exception: ', '').split('\n').first;
       _errorMessage = 'Tap to retry ($detail)';
       notifyListeners();
@@ -450,6 +458,24 @@ class PlayerController extends ChangeNotifier {
     params['title'] = track.title;
     params['artist'] = track.artist;
     return base.replace(queryParameters: params);
+  }
+
+  /// Warms up the first few songs of a list (for example the Home feed) so tapping one starts instantly.
+  Future<void> prefetchTracks(List<Track> tracks) async {
+    try {
+      final settings = storage.loadSettings();
+      if (settings.dataSaverEnabled || tracks.isEmpty) return;
+      final headers = await api.buildStreamHeaders();
+      for (final t in tracks.take(4)) {
+        if (t.sourceName == 'local') continue;
+        streamResolver.prefetch(
+          track: t,
+          settings: settings,
+          backendStreamUri: _buildEnrichedBackendStreamUri(t, settings),
+          backendHeaders: headers,
+        );
+      }
+    } catch (_) {}
   }
 
   void _prefetchUpcoming(AppSettings settings) async {
@@ -469,8 +495,8 @@ class PlayerController extends ChangeNotifier {
     if (currentTrack == null) return;
     if (isPlaying) {
       await pause();
-    } else if (_playbackState == SpitizenPlaybackState.error ||
-        _playbackState == SpitizenPlaybackState.stopped) {
+    } else if (_playbackState == SpotizenPlaybackState.error ||
+        _playbackState == SpotizenPlaybackState.stopped) {
       await _startCurrentTrack();
     } else {
       await play();
@@ -481,7 +507,7 @@ class PlayerController extends ChangeNotifier {
     try {
       await audioHandler?.play();
     } catch (e) {
-      _playbackState = SpitizenPlaybackState.error;
+      _playbackState = SpotizenPlaybackState.error;
       _errorMessage = e.toString();
       notifyListeners();
     }
@@ -497,7 +523,7 @@ class PlayerController extends ChangeNotifier {
     try {
       await audioHandler?.stop();
     } catch (_) {}
-    _playbackState = SpitizenPlaybackState.stopped;
+    _playbackState = SpotizenPlaybackState.stopped;
     _position = Duration.zero;
     notifyListeners();
   }
@@ -512,7 +538,7 @@ class PlayerController extends ChangeNotifier {
       _currentIndex = candidate;
     } else if (_currentIndex + 1 < _queue.length) {
       _currentIndex++;
-    } else if (_repeatMode == SpitizenRepeatMode.all) {
+    } else if (_repeatMode == SpotizenRepeatMode.all) {
       _currentIndex = 0;
     } else {
       return;
@@ -528,7 +554,7 @@ class PlayerController extends ChangeNotifier {
     }
     if (_currentIndex > 0) {
       _currentIndex--;
-    } else if (_repeatMode == SpitizenRepeatMode.all) {
+    } else if (_repeatMode == SpotizenRepeatMode.all) {
       _currentIndex = _queue.length - 1;
     }
     await _startCurrentTrack();
@@ -569,7 +595,7 @@ class PlayerController extends ChangeNotifier {
 
   void cycleRepeatMode() {
     _repeatMode =
-        SpitizenRepeatMode.values[(_repeatMode.index + 1) % SpitizenRepeatMode.values.length];
+        SpotizenRepeatMode.values[(_repeatMode.index + 1) % SpotizenRepeatMode.values.length];
     notifyListeners();
   }
 

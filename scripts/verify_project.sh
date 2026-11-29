@@ -6,7 +6,7 @@ if [ "${1:-}" = "--skip-npm-install" ]; then
   SKIP_NPM_INSTALL=true
 fi
 
-echo "=== [1/4] Verifying Spitizen project structure ==="
+echo "=== [1/4] Verifying Spotizen project structure ==="
 REQUIRED_FILES=(
   "pubspec.yaml"
   "lib/main.dart"
@@ -20,7 +20,7 @@ REQUIRED_FILES=(
   "lib/ui/pages/now_playing_page.dart"
   "lib/ui/pages/queue_sheet.dart"
   "lib/ui/pages/settings_page.dart"
-  "lib/ui/shell/spitizen_shell.dart"
+  "lib/ui/shell/spotizen_shell.dart"
   "backend/src/index.js"
   "backend/src/lavalink.js"
   "backend/src/streamResolver.js"
@@ -31,7 +31,7 @@ REQUIRED_FILES=(
   ".github/workflows/android-build.yml"
   ".github/workflows/windows-build.yml"
   ".github/workflows/backend-ci.yml"
-  "test/spitizen_test.dart"
+  "test/spotizen_test.dart"
 )
 
 for f in "${REQUIRED_FILES[@]}"; do
@@ -70,4 +70,4 @@ npm test
 popd >/dev/null
 
 echo ""
-echo "ALL LOCAL SPITIZEN CHECKS PASSED!"
+echo "ALL LOCAL SPOTIZEN CHECKS PASSED!"

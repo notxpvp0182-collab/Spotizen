@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
+import '../../core/theme/spotizen_theme.dart';
 import '../widgets/media_card.dart';
-import '../widgets/spitizen_artwork.dart';
+import '../widgets/skeleton.dart';
+import '../widgets/spotizen_artwork.dart';
 import '../widgets/track_tile.dart';
 
 class HomePage extends StatefulWidget {
@@ -78,6 +79,8 @@ class _HomePageState extends State<HomePage> {
           ..addAll(data.recommended.where((t) => !data.popular.any((p) => p.id == t.id)));
         _loading = false;
       });
+      // Warm up the first songs so a tap starts playing almost instantly.
+      widget.appState.player.prefetchTracks([...data.quickPicks, ...data.popular.take(3)]);
     } catch (_) {
       if (!mounted) return;
       setState(() => _loading = false);
@@ -132,7 +135,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final appState = widget.appState;
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final player = appState.player;
     final isWide = MediaQuery.sizeOf(context).width >= 840;
 
@@ -147,7 +150,7 @@ class _HomePageState extends State<HomePage> {
           // Top Spotify-style Brand Bar (Red Logo + Spotizen)
           Row(
             children: [
-              SpitizenLogo(size: 32, showWordmark: true, accent: colors.accent),
+              SpotizenLogo(size: 32, showWordmark: true, accent: colors.accent),
               const Spacer(),
               IconButton(
                 tooltip: 'Search',
@@ -204,13 +207,7 @@ class _HomePageState extends State<HomePage> {
           _SpotifyQuickGrid(appState: appState, quickPicks: _feed.quickPicks),
           const SizedBox(height: 24),
 
-          if (_loading && _infiniteTracks.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48),
-              child: Center(
-                child: CircularProgressIndicator(color: colors.accent, strokeWidth: 2.8),
-              ),
-            ),
+          if (_loading && _infiniteTracks.isEmpty) HomeSkeleton(colors: colors),
 
           // Made For You Carousel
           if (_selectedCategory == 0 && _feed.recommended.isNotEmpty) ...[
@@ -406,7 +403,7 @@ class _SpotifyQuickGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final width = MediaQuery.sizeOf(context).width;
     final cols = width >= 1100 ? 3 : 2;
 
@@ -483,7 +480,7 @@ class _SpotifyQuickGrid extends StatelessWidget {
             child: Row(
               children: [
                 if (item.art != null)
-                  SpitizenArtwork(
+                  SpotizenArtwork(
                     url: item.art,
                     size: 56,
                     borderRadius: BorderRadius.zero,

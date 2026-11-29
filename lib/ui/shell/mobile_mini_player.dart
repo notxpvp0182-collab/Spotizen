@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
+import '../../core/theme/spotizen_theme.dart';
 import '../pages/now_playing_page.dart';
-import '../widgets/spitizen_artwork.dart';
+import '../widgets/spotizen_artwork.dart';
 
 class MobileMiniPlayer extends StatelessWidget {
   final AppState appState;
@@ -14,7 +14,7 @@ class MobileMiniPlayer extends StatelessWidget {
     final track = player.currentTrack;
     if (track == null) return const SizedBox.shrink();
 
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final totalMs = player.duration.inMilliseconds;
     final progress = totalMs > 0
         ? (player.position.inMilliseconds / totalMs).clamp(0.0, 1.0)
@@ -38,7 +38,7 @@ class MobileMiniPlayer extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
                 child: Row(
                   children: [
-                    SpitizenArtwork(
+                    SpotizenArtwork(
                       url: track.artworkUrl,
                       size: 44,
                       appState: appState,

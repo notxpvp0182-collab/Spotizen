@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
+import '../../core/theme/spotizen_theme.dart';
 import '../widgets/media_card.dart';
 import '../widgets/track_tile.dart';
 
@@ -95,7 +95,7 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final appState = widget.appState;
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final query = _ctrl.text.trim();
 
     return Column(
@@ -162,7 +162,7 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  Widget _buildBody(SpitizenColors colors, String query) {
+  Widget _buildBody(SpotizenColors colors, String query) {
     final appState = widget.appState;
 
     if (query.isEmpty) {

@@ -4,11 +4,11 @@ set -euo pipefail
 PLATFORM="${1:-android}"
 
 if [ "$PLATFORM" = "android" ]; then
-  mkdir -p android/app/src/main/kotlin/com/spitizen/spitizen
+  mkdir -p android/app/src/main/kotlin/com/spotizen/spotizen
   mkdir -p android/app/src/main/res/raw
   cp android/overrides/keep.xml android/app/src/main/res/raw/keep.xml
   cp android/overrides/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
-  cp android/overrides/MainActivity.kt android/app/src/main/kotlin/com/spitizen/spitizen/MainActivity.kt
+  cp android/overrides/MainActivity.kt android/app/src/main/kotlin/com/spotizen/spotizen/MainActivity.kt
   
   if [ -f android/app/build.gradle.kts ]; then
     sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts

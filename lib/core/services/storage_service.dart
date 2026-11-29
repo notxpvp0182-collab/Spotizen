@@ -11,15 +11,15 @@ import '../models/media_models.dart';
 import '../models/settings_models.dart';
 
 class StorageService {
-  static const _kSettings = 'spitizen_settings_v1';
-  static const _kLavalinkConfig = 'spitizen_lavalink_cfg_v1';
-  static const _kLavalinkPassword = 'spitizen_custom_lavalink_pwd_v1';
-  static const _kFavorites = 'spitizen_favorites_v1';
-  static const _kRecentlyPlayed = 'spitizen_recently_played_v1';
-  static const _kPlaylists = 'spitizen_playlists_v1';
-  static const _kRecentSearches = 'spitizen_recent_searches_v1';
-  static const _kHomeCache = 'spitizen_cache_home_v1';
-  static const _kSearchCachePrefix = 'spitizen_cache_search_';
+  static const _kSettings = 'spotizen_settings_v1';
+  static const _kLavalinkConfig = 'spotizen_lavalink_cfg_v1';
+  static const _kLavalinkPassword = 'spotizen_custom_lavalink_pwd_v1';
+  static const _kFavorites = 'spotizen_favorites_v1';
+  static const _kRecentlyPlayed = 'spotizen_recently_played_v1';
+  static const _kPlaylists = 'spotizen_playlists_v1';
+  static const _kRecentSearches = 'spotizen_recent_searches_v1';
+  static const _kHomeCache = 'spotizen_cache_home_v1';
+  static const _kSearchCachePrefix = 'spotizen_cache_search_';
 
   late final SharedPreferences _prefs;
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
@@ -30,7 +30,7 @@ class StorageService {
     final maxObjects = (_configuredCacheLimitMb * 2).clamp(100, 1500);
     return _artworkCacheManager ??= CacheManager(
       Config(
-        'spitizen_artwork_cache',
+        'spotizen_artwork_cache',
         stalePeriod: const Duration(days: 14),
         maxNrOfCacheObjects: maxObjects,
       ),
@@ -158,7 +158,7 @@ class StorageService {
     try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       final savedAt = (decoded['savedAt'] as num?)?.toInt() ?? 0;
-      if (DateTime.now().millisecondsSinceEpoch - savedAt > const Duration(hours: 6).inMilliseconds) {
+      if (DateTime.now().millisecondsSinceEpoch - savedAt > const Duration(hours: 72).inMilliseconds) {
         return null;
       }
       return HomeFeed.fromJson(decoded['data'] as Map<String, dynamic>);
@@ -211,7 +211,7 @@ class StorageService {
     try {
       if (!kIsWeb && (Platform.isAndroid || Platform.isWindows || Platform.isIOS)) {
         final tempDir = await getTemporaryDirectory();
-        final cacheDir = Directory('${tempDir.path}/spitizen_artwork_cache');
+        final cacheDir = Directory('${tempDir.path}/spotizen_artwork_cache');
         if (await cacheDir.exists()) {
           await for (final entity in cacheDir.list(recursive: true, followLinks: false)) {
             if (entity is File) {

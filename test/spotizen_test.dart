@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:spitizen/core/constants/app_constants.dart';
-import 'package:spitizen/core/models/media_models.dart';
-import 'package:spitizen/core/models/settings_models.dart';
-import 'package:spitizen/core/services/api_client.dart';
-import 'package:spitizen/core/services/app_state.dart';
-import 'package:spitizen/core/services/download_service.dart';
-import 'package:spitizen/core/services/local_music_service.dart';
-import 'package:spitizen/core/services/player_controller.dart';
-import 'package:spitizen/core/services/storage_service.dart';
-import 'package:spitizen/core/theme/spitizen_theme.dart';
-import 'package:spitizen/ui/widgets/spitizen_artwork.dart';
+import 'package:spotizen/core/constants/app_constants.dart';
+import 'package:spotizen/core/models/media_models.dart';
+import 'package:spotizen/core/models/settings_models.dart';
+import 'package:spotizen/core/services/api_client.dart';
+import 'package:spotizen/core/services/app_state.dart';
+import 'package:spotizen/core/services/download_service.dart';
+import 'package:spotizen/core/services/local_music_service.dart';
+import 'package:spotizen/core/services/player_controller.dart';
+import 'package:spotizen/core/services/storage_service.dart';
+import 'package:spotizen/core/theme/spotizen_theme.dart';
+import 'package:spotizen/ui/widgets/spotizen_artwork.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -36,9 +36,9 @@ void main() {
     expect(restored.hasSavedPassword, isTrue);
   });
 
-  test('SpitizenTheme applies red accent & AMOLED pure black mode', () {
-    const amoled = AppSettings(amoledMode: true, redAccent: RedAccentOption.spitizenRed);
-    final theme = SpitizenTheme.build(amoled);
+  test('SpotizenTheme applies red accent & AMOLED pure black mode', () {
+    const amoled = AppSettings(amoledMode: true, redAccent: RedAccentOption.spotizenRed);
+    final theme = SpotizenTheme.build(amoled);
     expect(theme.scaffoldBackgroundColor, const Color(0xFF000000));
     expect(theme.colorScheme.primary, const Color(0xFFE50914));
   });
@@ -100,8 +100,8 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: SpitizenTheme.build(appState.settings),
-        home: const Scaffold(body: Center(child: SpitizenLogo())),
+        theme: SpotizenTheme.build(appState.settings),
+        home: const Scaffold(body: Center(child: SpotizenLogo())),
       ),
     );
     expect(find.text('Spotizen'), findsOneWidget);

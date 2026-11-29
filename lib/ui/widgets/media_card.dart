@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
-import 'spitizen_artwork.dart';
+import '../../core/theme/spotizen_theme.dart';
+import 'spotizen_artwork.dart';
 
 class MediaCard extends StatelessWidget {
   final String title;
@@ -27,7 +27,7 @@ class MediaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final cardWidth = appState.settings.compactMode ? 142.0 : 158.0;
 
     return SizedBox(
@@ -52,7 +52,7 @@ class MediaCard extends StatelessWidget {
               children: [
                 Stack(
                   children: [
-                    SpitizenArtwork(
+                    SpotizenArtwork(
                       url: artworkUrl,
                       size: cardWidth - 20,
                       circular: circular,

@@ -1,18 +1,18 @@
 class AppConstants {
   static const String appName = 'Spotizen';
-  static const String version = '2.0.0';
-  static const String buildNumber = '3';
+  static const String version = '2.1.0';
+  static const String buildNumber = '4';
   static const String developerName = 'Ahmed';
 
   static const String defaultBackendUrl = String.fromEnvironment(
-    'SPITIZEN_API_URL',
+    'SPOTIZEN_API_URL',
     defaultValue: 'http://node1.nitrobd.cloud:6449',
   );
 
   // Optional public Discord Rich Presence App ID (NOT a bot)
   static const String discordAppId = String.fromEnvironment(
     'SPOTIZEN_DISCORD_APP_ID',
-    defaultValue: '',
+    defaultValue: '1558881271449391114',
   );
 
   static const String defaultLavalinkIdentifier = 'Node 1';

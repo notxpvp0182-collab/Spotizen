@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../core/models/settings_models.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
+import '../../core/theme/spotizen_theme.dart';
 import '../pages/now_playing_page.dart';
 import '../pages/queue_sheet.dart';
-import '../widgets/spitizen_artwork.dart';
+import '../widgets/spotizen_artwork.dart';
 
 class DesktopBottomPlayer extends StatefulWidget {
   final AppState appState;
@@ -27,7 +27,7 @@ class _DesktopBottomPlayerState extends State<DesktopBottomPlayer> {
   @override
   Widget build(BuildContext context) {
     final appState = widget.appState;
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final player = appState.player;
     final track = player.currentTrack;
 
@@ -63,7 +63,7 @@ class _DesktopBottomPlayerState extends State<DesktopBottomPlayer> {
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        'Ready to play on Spitizen',
+                        'Ready to play on Spotizen',
                         style: TextStyle(color: colors.textSecondary, fontSize: 13),
                       ),
                     ],
@@ -72,7 +72,7 @@ class _DesktopBottomPlayerState extends State<DesktopBottomPlayer> {
                     children: [
                       GestureDetector(
                         onTap: () => openNowPlayingPage(context, appState),
-                        child: SpitizenArtwork(
+                        child: SpotizenArtwork(
                           url: track.artworkUrl,
                           size: 54,
                           appState: appState,
@@ -180,11 +180,11 @@ class _DesktopBottomPlayerState extends State<DesktopBottomPlayer> {
                       visualDensity: VisualDensity.compact,
                       tooltip: 'Repeat',
                       icon: Icon(
-                        player.repeatMode == SpitizenRepeatMode.one
+                        player.repeatMode == SpotizenRepeatMode.one
                             ? Icons.repeat_one_rounded
                             : Icons.repeat_rounded,
                         size: 19,
-                        color: player.repeatMode == SpitizenRepeatMode.off
+                        color: player.repeatMode == SpotizenRepeatMode.off
                             ? colors.textSecondary
                             : colors.accent,
                       ),

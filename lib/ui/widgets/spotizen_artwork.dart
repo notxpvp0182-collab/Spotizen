@@ -2,14 +2,14 @@ import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
+import '../../core/theme/spotizen_theme.dart';
 
-class SpitizenLogo extends StatelessWidget {
+class SpotizenLogo extends StatelessWidget {
   final double size;
   final bool showWordmark;
   final Color accent;
 
-  const SpitizenLogo({
+  const SpotizenLogo({
     super.key,
     this.size = 32,
     this.showWordmark = true,
@@ -105,7 +105,7 @@ class _SpotifyRedLogoPainter extends CustomPainter {
       oldDelegate.accent != accent;
 }
 
-class SpitizenArtwork extends StatelessWidget {
+class SpotizenArtwork extends StatelessWidget {
   final String? url;
   final double size;
   final BorderRadius? borderRadius;
@@ -113,7 +113,7 @@ class SpitizenArtwork extends StatelessWidget {
   final AppState appState;
   final IconData fallbackIcon;
 
-  const SpitizenArtwork({
+  const SpotizenArtwork({
     super.key,
     required this.url,
     required this.size,
@@ -125,7 +125,7 @@ class SpitizenArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final cachePx = appState.settings.targetArtworkCachePx;
     final cleanUrl = url?.trim();
 

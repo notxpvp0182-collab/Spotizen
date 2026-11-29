@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
-import '../widgets/spitizen_artwork.dart';
+import '../../core/theme/spotizen_theme.dart';
+import '../widgets/spotizen_artwork.dart';
 import '../widgets/track_tile.dart';
 
 class DesktopSidebar extends StatelessWidget {
@@ -10,7 +10,7 @@ class DesktopSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final playlists = appState.player.playlists;
 
     return Container(
@@ -22,7 +22,7 @@ class DesktopSidebar extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: SpitizenLogo(size: 30, accent: colors.accent),
+            child: SpotizenLogo(size: 30, accent: colors.accent),
           ),
           const SizedBox(height: 14),
           _NavItem(
@@ -196,7 +196,7 @@ class _NavItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool selected;
-  final SpitizenColors colors;
+  final SpotizenColors colors;
   final VoidCallback onTap;
 
   const _NavItem({

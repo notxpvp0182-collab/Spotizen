@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/models/media_models.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
-import 'spitizen_artwork.dart';
+import '../../core/theme/spotizen_theme.dart';
+import 'spotizen_artwork.dart';
 
 Future<void> playWithDataCheck(
   BuildContext context,
@@ -78,7 +78,7 @@ Future<void> showAddToPlaylistDialog(
                     itemBuilder: (_, index) {
                       final pl = playlists[index];
                       return ListTile(
-                        leading: SpitizenArtwork(
+                        leading: SpotizenArtwork(
                           url: pl.effectiveArtwork,
                           size: 42,
                           appState: appState,
@@ -176,7 +176,7 @@ class TrackTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final player = appState.player;
     final isCurrent = player.currentTrack?.id == track.id;
     final isFav = player.isFavorite(track.id);
@@ -211,7 +211,7 @@ class TrackTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
               ],
-              SpitizenArtwork(
+              SpotizenArtwork(
                 url: track.artworkUrl,
                 size: compact ? 42 : 48,
                 appState: appState,

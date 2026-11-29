@@ -10,7 +10,7 @@ function sanitize(text) {
   if (secret && secret.length > 2) {
     out = out.split(secret).join('[REDACTED]');
   }
-  out = out.replace(/(authorization|x-spitizen-lavalink-auth)["']?\s*[:=]\s*["']?[^\s,"'}]+/gi, '$1: [REDACTED]');
+  out = out.replace(/(authorization|x-spotizen-lavalink-auth)["']?\s*[:=]\s*["']?[^\s,"'}]+/gi, '$1: [REDACTED]');
   return out;
 }
 

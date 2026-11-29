@@ -22,21 +22,21 @@ class ApiClient {
   Future<Map<String, String>> _buildHeaders(LavalinkConfig cfg) async {
     final headers = <String, String>{
       'Accept': 'application/json',
-      'User-Agent': 'Spotizen/2.0.0',
+      'User-Agent': 'Spotizen/2.1.0',
     };
     if (cfg.mode == LavalinkConfigMode.customUri && cfg.customUri.trim().isNotEmpty) {
-      headers['x-spitizen-lavalink-uri'] = cfg.customUri.trim();
+      headers['x-spotizen-lavalink-uri'] = cfg.customUri.trim();
       final pwd = await storage.readCustomLavalinkPassword();
       if (pwd != null && pwd.isNotEmpty) {
-        headers['x-spitizen-lavalink-auth'] = pwd;
+        headers['x-spotizen-lavalink-auth'] = pwd;
       }
     } else if (cfg.mode == LavalinkConfigMode.customHost && cfg.customHost.trim().isNotEmpty) {
-      headers['x-spitizen-lavalink-host'] = cfg.customHost.trim();
-      headers['x-spitizen-lavalink-port'] = cfg.customPort.toString();
-      headers['x-spitizen-lavalink-secure'] = cfg.customSecure.toString();
+      headers['x-spotizen-lavalink-host'] = cfg.customHost.trim();
+      headers['x-spotizen-lavalink-port'] = cfg.customPort.toString();
+      headers['x-spotizen-lavalink-secure'] = cfg.customSecure.toString();
       final pwd = await storage.readCustomLavalinkPassword();
       if (pwd != null && pwd.isNotEmpty) {
-        headers['x-spitizen-lavalink-auth'] = pwd;
+        headers['x-spotizen-lavalink-auth'] = pwd;
       }
     }
     return headers;
@@ -53,6 +53,8 @@ class ApiClient {
       final cached = storage.loadCachedHomeFeed();
       if (cached != null && !cached.isEmpty) {
         _homeMemCache = cached;
+        // Show the saved feed instantly, fetch the fresh one quietly for next time.
+        unawaited(_refreshHomeInBackground());
         return cached;
       }
     }
@@ -69,6 +71,31 @@ class ApiClient {
     _homeMemCache = feed;
     await storage.cacheHomeFeed(feed);
     return feed;
+  }
+
+  bool _refreshingHome = false;
+
+  Future<void> _refreshHomeInBackground() async {
+    if (_refreshingHome) return;
+    _refreshingHome = true;
+    try {
+      final settings = storage.loadSettings();
+      final cfg = storage.loadLavalinkConfig();
+      final limit = settings.dataSaverEnabled ? 8 : 14;
+      final uri = Uri.parse('${_baseUrl(cfg)}/api/home?limit=$limit');
+      final headers = await _buildHeaders(cfg);
+      final res = await _http.get(uri, headers: headers).timeout(const Duration(seconds: 12));
+      if (res.statusCode == 200) {
+        final feed = HomeFeed.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+        if (!feed.isEmpty) {
+          _homeMemCache = feed;
+          await storage.cacheHomeFeed(feed);
+        }
+      }
+    } catch (_) {
+    } finally {
+      _refreshingHome = false;
+    }
   }
 
   Future<SearchResults> search(

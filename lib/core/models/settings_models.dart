@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../constants/app_constants.dart';
 
 enum RedAccentOption {
-  spitizenRed('Spitizen Red', Color(0xFFE50914)),
+  spotizenRed('Spotizen Red', Color(0xFFE50914)),
   crimson('Crimson', Color(0xFFDC2626)),
   ruby('Ruby', Color(0xFFE11D48)),
   scarlet('Scarlet', Color(0xFFEF4444));
@@ -26,7 +26,7 @@ enum AudioQualityMode {
 
 enum ImageQualityMode { auto, high, medium, low }
 
-enum SpitizenRepeatMode { off, all, one }
+enum SpotizenRepeatMode { off, all, one }
 
 enum LavalinkConfigMode { backendDefault, customUri, customHost }
 
@@ -134,7 +134,7 @@ class AppSettings {
   // Playback
   final bool autoplay;
   final bool defaultShuffle;
-  final SpitizenRepeatMode defaultRepeat;
+  final SpotizenRepeatMode defaultRepeat;
   final int crossfadeSeconds;
 
   // Audio & Data Saver
@@ -160,12 +160,12 @@ class AppSettings {
   const AppSettings({
     this.darkMode = true,
     this.amoledMode = false,
-    this.redAccent = RedAccentOption.spitizenRed,
+    this.redAccent = RedAccentOption.spotizenRed,
     this.animationLevel = AnimationLevel.full,
     this.compactMode = false,
     this.autoplay = true,
     this.defaultShuffle = false,
-    this.defaultRepeat = SpitizenRepeatMode.off,
+    this.defaultRepeat = SpotizenRepeatMode.off,
     this.crossfadeSeconds = 0,
     this.audioQuality = AudioQualityMode.auto,
     this.dataSaverEnabled = false,
@@ -208,7 +208,7 @@ class AppSettings {
     bool? compactMode,
     bool? autoplay,
     bool? defaultShuffle,
-    SpitizenRepeatMode? defaultRepeat,
+    SpotizenRepeatMode? defaultRepeat,
     int? crossfadeSeconds,
     AudioQualityMode? audioQuality,
     bool? dataSaverEnabled,
@@ -258,7 +258,7 @@ class AppSettings {
       compactMode: json['compactMode'] as bool? ?? false,
       autoplay: json['autoplay'] as bool? ?? true,
       defaultShuffle: json['defaultShuffle'] as bool? ?? false,
-      defaultRepeat: SpitizenRepeatMode.values[(json['defaultRepeat'] as num?)?.toInt().clamp(0, 2) ?? 0],
+      defaultRepeat: SpotizenRepeatMode.values[(json['defaultRepeat'] as num?)?.toInt().clamp(0, 2) ?? 0],
       crossfadeSeconds: (json['crossfadeSeconds'] as num?)?.toInt().clamp(0, 12) ?? 0,
       audioQuality:
           AudioQualityMode.values[(json['audioQuality'] as num?)?.toInt().clamp(0, 2) ?? 0],

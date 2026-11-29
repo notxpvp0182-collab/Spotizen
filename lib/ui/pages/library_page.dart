@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/services/app_state.dart';
-import '../../core/theme/spitizen_theme.dart';
-import '../widgets/spitizen_artwork.dart';
+import '../../core/theme/spotizen_theme.dart';
+import '../widgets/spotizen_artwork.dart';
 import '../widgets/track_tile.dart';
 
 class LibraryPage extends StatefulWidget {
@@ -36,7 +36,7 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   Widget build(BuildContext context) {
     final appState = widget.appState;
-    final colors = SpitizenColors.fromSettings(appState.settings);
+    final colors = SpotizenColors.fromSettings(appState.settings);
     final selectedTab = appState.libraryTabIndex.clamp(0, _tabs.length - 1);
 
     return Column(
@@ -113,7 +113,7 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  Widget _buildTabContent(int tab, SpitizenColors colors) {
+  Widget _buildTabContent(int tab, SpotizenColors colors) {
     final appState = widget.appState;
     final player = appState.player;
 
@@ -136,7 +136,7 @@ class _LibraryPageState extends State<LibraryPage> {
             final pl = playlists[i];
             return ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              leading: SpitizenArtwork(
+              leading: SpotizenArtwork(
                 url: pl.effectiveArtwork,
                 size: 52,
                 appState: appState,
@@ -334,7 +334,7 @@ class _LibraryPageState extends State<LibraryPage> {
           itemBuilder: (_, i) {
             final alb = albums[i];
             return ListTile(
-              leading: SpitizenArtwork(
+              leading: SpotizenArtwork(
                 url: alb.artworkUrl,
                 size: 52,
                 appState: appState,
@@ -364,7 +364,7 @@ class _LibraryPageState extends State<LibraryPage> {
           itemBuilder: (_, i) {
             final art = artists[i];
             return ListTile(
-              leading: SpitizenArtwork(
+              leading: SpotizenArtwork(
                 url: art.artworkUrl,
                 size: 52,
                 circular: true,

@@ -1,7 +1,7 @@
 [Setup]
 AppId={{8F6C2B91-4E53-4B21-9A67-7C391D2045E8}
 AppName=Spotizen
-AppVersion=2.0.0
+AppVersion=2.1.0
 AppPublisher=Ahmed
 DefaultDirName={autopf}\Spotizen
 DefaultGroupName=Spotizen
@@ -21,8 +21,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "..\..\build\windows\x64\runner\Release\spitizen.exe"; DestDir: "{app}"; DestName: "Spotizen.exe"; Flags: ignoreversion
-Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Excludes: "spitizen.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\build\windows\x64\runner\Release\spotizen.exe"; DestDir: "{app}"; DestName: "Spotizen.exe"; Flags: ignoreversion
+Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Excludes: "spotizen.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\Spotizen"; Filename: "{app}\Spotizen.exe"

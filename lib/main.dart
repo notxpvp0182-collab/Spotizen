@@ -10,9 +10,10 @@ import 'core/services/download_service.dart';
 import 'core/services/local_music_service.dart';
 import 'core/services/player_controller.dart';
 import 'core/services/storage_service.dart';
-import 'core/theme/spitizen_theme.dart';
-import 'ui/shell/spitizen_shell.dart';
-import 'ui/widgets/spitizen_artwork.dart';
+import 'core/theme/spotizen_theme.dart';
+import 'ui/shell/spotizen_shell.dart';
+import 'ui/widgets/update_gate.dart';
+import 'ui/widgets/spotizen_artwork.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,12 +38,12 @@ Future<void> main() async {
 
   final api = ApiClient(storage: storage);
 
-  SpitizenAudioHandler? audioHandler;
+  SpotizenAudioHandler? audioHandler;
   try {
-    audioHandler = await AudioService.init<SpitizenAudioHandler>(
-      builder: SpitizenAudioHandler.new,
+    audioHandler = await AudioService.init<SpotizenAudioHandler>(
+      builder: SpotizenAudioHandler.new,
       config: const AudioServiceConfig(
-        androidNotificationChannelId: 'com.spitizen.audio.channel',
+        androidNotificationChannelId: 'com.spotizen.audio.channel',
         androidNotificationChannelName: 'Spotizen Playback',
         androidNotificationIcon: 'drawable/ic_notification',
         androidNotificationOngoing: true,
@@ -53,7 +54,7 @@ Future<void> main() async {
     );
   } catch (_) {
     try {
-      audioHandler = SpitizenAudioHandler();
+      audioHandler = SpotizenAudioHandler();
     } catch (_) {}
   }
 
@@ -72,27 +73,27 @@ Future<void> main() async {
   );
 
   runZonedGuarded(
-    () => runApp(SpitizenApp(appState: appState)),
+    () => runApp(SpotizenApp(appState: appState)),
     (error, stack) => debugPrint('Spotizen async error: $error'),
   );
 }
 
-class SpitizenApp extends StatefulWidget {
+class SpotizenApp extends StatefulWidget {
   final AppState appState;
-  const SpitizenApp({super.key, required this.appState});
+  const SpotizenApp({super.key, required this.appState});
 
   @override
-  State<SpitizenApp> createState() => _SpitizenAppState();
+  State<SpotizenApp> createState() => _SpotizenAppState();
 }
 
-class _SpitizenAppState extends State<SpitizenApp> {
+class _SpotizenAppState extends State<SpotizenApp> {
   bool _showSplash = true;
   Timer? _splashTimer;
 
   @override
   void initState() {
     super.initState();
-    _splashTimer = Timer(const Duration(seconds: 2), () {
+    _splashTimer = Timer(const Duration(milliseconds: 1000), () {
       if (mounted) setState(() => _showSplash = false);
     });
   }
@@ -108,7 +109,7 @@ class _SpitizenAppState extends State<SpitizenApp> {
     return ListenableBuilder(
       listenable: widget.appState,
       builder: (context, _) {
-        final theme = SpitizenTheme.build(widget.appState.settings);
+        final theme = SpotizenTheme.build(widget.appState.settings);
         final accent = widget.appState.settings.redAccent.color;
         return MaterialApp(
           title: AppConstants.appName,
@@ -121,7 +122,10 @@ class _SpitizenAppState extends State<SpitizenApp> {
             switchInCurve: Curves.easeOutCubic,
             child: _showSplash
                 ? _SpotizenSplashScreen(accent: accent)
-                : SpitizenShell(appState: widget.appState),
+                : UpdateGate(
+                    appState: widget.appState,
+                    child: SpotizenShell(appState: widget.appState),
+                  ),
           ),
         );
       },
@@ -185,7 +189,7 @@ class _SpotizenSplashScreenState extends State<_SpotizenSplashScreen>
                       ),
                     ],
                   ),
-                  child: SpitizenLogo(
+                  child: SpotizenLogo(
                     size: 92,
                     showWordmark: false,
                     accent: widget.accent,

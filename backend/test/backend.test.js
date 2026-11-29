@@ -52,7 +52,7 @@ function startMockServers() {
               info: {
                 identifier: 'trk-001',
                 title: 'Crimson Night',
-                author: 'Spitizen Artist',
+                author: 'Spotizen Artist',
                 length: 215000,
                 uri: `http://127.0.0.1:${mockLava.address().port}/direct.mp3`,
                 artworkUrl: 'https://example.com/art.jpg',
@@ -100,7 +100,7 @@ function startMockServers() {
   });
 }
 
-test('Spitizen backend health, search, custom lavalink test, range stream & secret safety', async () => {
+test('Spotizen backend health, search, custom lavalink test, range stream & secret safety', async () => {
   const { mockLava, backend, lavaPort, baseUrl } = await startMockServers();
   try {
     // 1. Health check never leaks secret
@@ -119,7 +119,7 @@ test('Spitizen backend health, search, custom lavalink test, range stream & secr
     const search = await searchRes.json();
     assert.equal(search.songs.length, 1);
     assert.equal(search.songs[0].title, 'Crimson Night');
-    assert.equal(search.artists[0].name, 'Spitizen Artist');
+    assert.equal(search.artists[0].name, 'Spotizen Artist');
 
     // 3. Home feed aggregates & caches
     const homeRes = await fetch(`${baseUrl}/api/home`);

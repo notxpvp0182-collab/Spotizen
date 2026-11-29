@@ -6,6 +6,9 @@ export function loadConfig(env = process.env) {
   return {
     port: Number(env.PORT || env.SERVER_PORT || 8787),
     host: env.HOST || '0.0.0.0',
+    warmup: String(env.WARMUP || 'true').toLowerCase() !== 'false',
+    githubToken: env.GITHUB_TOKEN || '',
+    githubRepo: env.GITHUB_REPO || '',
     corsOrigin: env.CORS_ORIGIN || '*',
     ytDlpBin: env.YTDLP_BIN || 'yt-dlp',
     cacheMaxItems: Number(env.CACHE_MAX_ITEMS || 500),

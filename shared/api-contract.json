@@ -1,5 +1,5 @@
 {
-  "name": "Spitizen API Contract",
+  "name": "Spotizen API Contract",
   "version": "1.0.0",
   "endpoints": {
     "health": "GET /api/health",

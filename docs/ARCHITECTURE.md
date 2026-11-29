@@ -1,12 +1,12 @@
-# Spitizen Architecture & Security
+# Spotizen Architecture & Security
 
 ## Data Flow
 
 ```text
-Spitizen Client (Android / Windows)
+Spotizen Client (Android / Windows)
         │ HTTPS REST & Range Audio Stream
         ▼
-Spitizen Secure Backend (Node.js)
+Spotizen Secure Backend (Node.js)
         │ Server-side Authorization header (from env var)
         ▼
 Private Lavalink v4 Node
@@ -15,7 +15,7 @@ Private Lavalink v4 Node
 Upstream Audio Source (No re-encoding, Range passthrough)
         │
         ▼
-Spitizen Player (Android ExoPlayer+AudioService / Windows WinRT+SMTC)
+Spotizen Player (Android ExoPlayer+AudioService / Windows WinRT+SMTC)
 ```
 
 ## Secret Management

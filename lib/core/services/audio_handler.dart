@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/media_models.dart';
 
-class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
+class SpotizenAudioHandler extends BaseAudioHandler with SeekHandler {
   final AudioPlayer _player = AudioPlayer();
   VoidCallback? onSkipNext;
   VoidCallback? onSkipPrevious;
@@ -17,7 +17,7 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
 
   AudioPlayer get player => _player;
 
-  SpitizenAudioHandler() {
+  SpotizenAudioHandler() {
     _initSession();
     _subs.add(_player.playbackEventStream.listen(_broadcastState));
     _subs.add(_player.playingStream.listen((_) => _broadcastState(_player.playbackEvent)));

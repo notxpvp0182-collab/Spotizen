@@ -54,6 +54,10 @@
         </receiver>
 
         <meta-data
+            android:name="com.spotizen.notification_icon"
+            android:resource="@drawable/ic_notification" />
+
+        <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
     </application>

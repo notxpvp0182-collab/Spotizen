@@ -20,6 +20,7 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
   SpitizenAudioHandler() {
     _initSession();
     _subs.add(_player.playbackEventStream.listen(_broadcastState));
+    _subs.add(_player.playingStream.listen((_) => _broadcastState(_player.playbackEvent)));
     _subs.add(_player.durationStream.listen((dur) {
       final current = mediaItem.value;
       if (dur != null && dur > Duration.zero && current != null && current.duration != dur) {
@@ -94,7 +95,7 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
           );
 
     await _player.setAudioSource(source, preload: true);
-    unawaited(_player.play());
+    unawaited(_player.play().catchError((_) {}));
   }
 
   @override

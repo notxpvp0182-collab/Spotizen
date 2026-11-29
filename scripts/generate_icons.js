@@ -6,16 +6,20 @@ function isInsideSpotifyWave(nx, ny) {
   const angle = -8.5 * Math.PI / 180;
   const rx = nx * Math.cos(angle) - ny * Math.sin(angle);
   const ry = nx * Math.sin(angle) + ny * Math.cos(angle);
+
   const waves = [
     { cy: 0.72, r: 1.12, w: 0.19, maxX: 0.56 },
     { cy: 0.78, r: 0.90, w: 0.165, maxX: 0.45 },
     { cy: 0.84, r: 0.68, w: 0.145, maxX: 0.34 }
   ];
+
   for (const wv of waves) {
     const dx = rx;
     const dy = ry - wv.cy;
     const dist = Math.sqrt(dx * dx + dy * dy);
-    if (ry < 0.35 && Math.abs(rx) <= wv.maxX && Math.abs(dist - wv.r) <= wv.w / 2) return true;
+    if (ry < 0.35 && Math.abs(rx) <= wv.maxX && Math.abs(dist - wv.r) <= wv.w / 2) {
+      return true;
+    }
     for (const sign of [-1, 1]) {
       const ex = sign * wv.maxX;
       const ey = wv.cy - Math.sqrt(Math.max(0, wv.r * wv.r - ex * ex));
@@ -28,21 +32,15 @@ function isInsideSpotifyWave(nx, ny) {
 function renderLauncherPixel(x, y, size) {
   const nx = ((x + 0.5) / size) * 2 - 1;
   const ny = ((y + 0.5) / size) * 2 - 1;
-  const r = Math.sqrt(nx * nx + ny * ny);
-  if (r > 0.95) return [0, 0, 0, 0];
+  if (Math.sqrt(nx * nx + ny * ny) > 0.95) return [0, 0, 0, 0];
   if (isInsideSpotifyWave(nx, ny)) return [8, 8, 10, 255];
   return [229, 9, 20, 255];
 }
 
-// Monochrome transparent silhouette for Android status bar & lock screen (never becomes a white blob!)
 function renderNotifPixel(x, y, size) {
   const nx = ((x + 0.5) / size) * 2 - 1;
   const ny = ((y + 0.5) / size) * 2 - 1;
-  const r = Math.sqrt(nx * nx + ny * ny);
-  if (r > 0.92) return [0, 0, 0, 0];
-  if (r >= 0.78 || isInsideSpotifyWave(nx, ny)) {
-    return [255, 255, 255, 255];
-  }
+  if (isInsideSpotifyWave(nx * 0.85, ny * 0.85)) return [255, 255, 255, 255];
   return [0, 0, 0, 0];
 }
 
@@ -65,6 +63,7 @@ function makeChunk(type, data) {
   crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
   return Buffer.concat([len, t, data, crc]);
 }
+
 function createPng(size, pixelFn) {
   const raw = Buffer.alloc(size * (size * 4 + 1));
   let offset = 0;
@@ -90,12 +89,11 @@ function createPng(size, pixelFn) {
     makeChunk('IEND', Buffer.alloc(0))
   ]);
 }
+
 function createIco(size = 64) {
   const xorSize = size * size * 4;
-  const andSize = (size * size) / 8;
-  const totalRes = 40 + xorSize + andSize;
+  const totalRes = 40 + xorSize + (size * size) / 8;
   const buf = Buffer.alloc(22 + totalRes);
-  buf.writeUInt16LE(0, 0);
   buf.writeUInt16LE(1, 2);
   buf.writeUInt16LE(1, 4);
   buf[6] = size;
@@ -109,7 +107,6 @@ function createIco(size = 64) {
   buf.writeInt32LE(size * 2, 30);
   buf.writeUInt16LE(1, 34);
   buf.writeUInt16LE(32, 36);
-  buf.writeUInt32LE(0, 38);
   buf.writeUInt32LE(xorSize, 42);
   let offset = 62;
   for (let y = size - 1; y >= 0; y--) {
@@ -128,6 +125,7 @@ const resBase = 'android/app/src/main/res';
 if (fs.existsSync(resBase)) {
   const anyDpi = path.join(resBase, 'mipmap-anydpi-v26');
   if (fs.existsSync(anyDpi)) fs.rmSync(anyDpi, { recursive: true, force: true });
+
   for (const [folder, size] of [
     ['mipmap-mdpi', 48], ['mipmap-hdpi', 72], ['mipmap-xhdpi', 96],
     ['mipmap-xxhdpi', 144], ['mipmap-xxxhdpi', 192]
@@ -136,14 +134,23 @@ if (fs.existsSync(resBase)) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'ic_launcher.png'), createPng(size, renderLauncherPixel));
   }
-  const drawableDir = path.join(resBase, 'drawable');
-  fs.mkdirSync(drawableDir, { recursive: true });
-  fs.writeFileSync(path.join(drawableDir, 'ic_stat_spotizen.png'), createPng(96, renderNotifPixel));
-  console.log('Generated Spotizen Android launcher & transparent notification icons.');
+
+  const oldXml = path.join(resBase, 'drawable', 'ic_notification.xml');
+  if (fs.existsSync(oldXml)) fs.rmSync(oldXml, { force: true });
+
+  for (const [folder, size] of [
+    ['drawable', 48], ['drawable-mdpi', 24], ['drawable-hdpi', 36],
+    ['drawable-xhdpi', 48], ['drawable-xxhdpi', 72], ['drawable-xxxhdpi', 96]
+  ]) {
+    const dir = path.join(resBase, folder);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'ic_notification.png'), createPng(size, renderNotifPixel));
+  }
+  console.log('Generated Android launcher & monochrome ic_notification PNGs.');
 }
 
 const winRes = 'windows/runner/resources';
 if (fs.existsSync(winRes)) {
   fs.writeFileSync(path.join(winRes, 'app_icon.ico'), createIco(64));
-  console.log('Generated Spotizen Windows app_icon.ico.');
+  console.log('Generated Windows app_icon.ico.');
 }

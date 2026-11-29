@@ -13,3 +13,8 @@ Backend
 
 App
 - Version 2.2.0 (build 5) in pubspec, app constants, Windows installer and User-Agent headers.
+
+## 2.2.0 (build fix)
+- CI: APK is now checked (zip integrity + apksigner) before it is published; a broken APK can no longer reach Releases.
+- CI: stable signing key (android/overrides/signing.b64) so every new version installs over the old one and in-app updates work.
+- CI: APK built for arm + arm64 only (Android 7+), smaller download; SHA-256 file published next to the APK.

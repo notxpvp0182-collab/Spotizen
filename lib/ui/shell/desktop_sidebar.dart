@@ -74,6 +74,29 @@ class DesktopSidebar extends StatelessWidget {
             ),
           ),
           _NavItem(
+            icon: Icons.download_done_rounded,
+            label: 'Downloads',
+            selected: appState.navIndex == 2 &&
+                appState.libraryTabIndex == 1 &&
+                appState.activeCollection == null,
+            colors: colors,
+            onTap: () => appState.selectNav(2, libraryTab: 1),
+          ),
+          _NavItem(
+            icon: Icons.audio_file_rounded,
+            label: 'Local Music',
+            selected: appState.navIndex == 2 &&
+                appState.libraryTabIndex == 2 &&
+                appState.activeCollection == null,
+            colors: colors,
+            onTap: () {
+              appState.selectNav(2, libraryTab: 2);
+              if (appState.localMusic.localTracks.isEmpty && !appState.localMusic.isScanning) {
+                appState.localMusic.scanLocalMusic();
+              }
+            },
+          ),
+          _NavItem(
             icon: Icons.favorite_rounded,
             label: 'Favorites',
             selected: appState.activeCollection?.kind == CollectionKind.favorites,
@@ -93,18 +116,6 @@ class DesktopSidebar extends StatelessWidget {
           ),
           _NavItem(
             icon: Icons.album_rounded,
-            label: 'Local Music',
-            selected: appState.navIndex == 2 &&
-                appState.libraryTabIndex == 3 &&
-                appState.activeCollection == null,
-            colors: colors,
-            onTap: () {
-              appState.selectNav(2, libraryTab: 3);
-              appState.player.scanLocalMusic(requestPermission: false);
-            },
-          ),
-          _NavItem(
-            icon: Icons.album_rounded,
             label: 'Albums',
             selected: appState.navIndex == 2 &&
                 appState.libraryTabIndex == 5 &&
@@ -116,10 +127,10 @@ class DesktopSidebar extends StatelessWidget {
             icon: Icons.person_rounded,
             label: 'Artists',
             selected: appState.navIndex == 2 &&
-                appState.libraryTabIndex == 4 &&
+                appState.libraryTabIndex == 6 &&
                 appState.activeCollection == null,
             colors: colors,
-            onTap: () => appState.selectNav(2, libraryTab: 4),
+            onTap: () => appState.selectNav(2, libraryTab: 6),
           ),
           _NavItem(
             icon: Icons.queue_music_rounded,

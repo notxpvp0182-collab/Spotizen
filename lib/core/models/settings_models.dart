@@ -154,6 +154,8 @@ class AppSettings {
   final bool lowMemoryMode;
   final bool reducedAnimations;
   final ImageQualityMode imageQuality;
+  final bool discordRpcEnabled;
+  final String discordClientId;
 
   const AppSettings({
     this.darkMode = true,
@@ -175,6 +177,8 @@ class AppSettings {
     this.lowMemoryMode = false,
     this.reducedAnimations = false,
     this.imageQuality = ImageQualityMode.auto,
+    this.discordRpcEnabled = true,
+    this.discordClientId = '',
   });
 
   Duration get animDuration {
@@ -216,6 +220,8 @@ class AppSettings {
     bool? lowMemoryMode,
     bool? reducedAnimations,
     ImageQualityMode? imageQuality,
+    bool? discordRpcEnabled,
+    String? discordClientId,
   }) {
     return AppSettings(
       darkMode: darkMode ?? this.darkMode,
@@ -237,6 +243,8 @@ class AppSettings {
       lowMemoryMode: lowMemoryMode ?? this.lowMemoryMode,
       reducedAnimations: reducedAnimations ?? this.reducedAnimations,
       imageQuality: imageQuality ?? this.imageQuality,
+      discordRpcEnabled: discordRpcEnabled ?? this.discordRpcEnabled,
+      discordClientId: discordClientId ?? this.discordClientId,
     );
   }
 
@@ -264,6 +272,8 @@ class AppSettings {
       reducedAnimations: json['reducedAnimations'] as bool? ?? false,
       imageQuality:
           ImageQualityMode.values[(json['imageQuality'] as num?)?.toInt().clamp(0, 3) ?? 0],
+      discordRpcEnabled: json['discordRpcEnabled'] as bool? ?? true,
+      discordClientId: (json['discordClientId'] ?? '').toString(),
     );
   }
 
@@ -287,5 +297,7 @@ class AppSettings {
         'lowMemoryMode': lowMemoryMode,
         'reducedAnimations': reducedAnimations,
         'imageQuality': imageQuality.index,
+        'discordRpcEnabled': discordRpcEnabled,
+        'discordClientId': discordClientId,
       };
 }

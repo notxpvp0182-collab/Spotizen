@@ -1,3 +1,4 @@
+import 'discord_rpc_service.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
@@ -21,6 +22,7 @@ class PlayerController extends ChangeNotifier {
   final SpitizenAudioHandler? audioHandler;
   final DownloadService? downloadService;
   final StreamResolverService streamResolver = StreamResolverService();
+  final DiscordRpcService _discordRpc = DiscordRpcService();
 
   final List<Track> _queue = [];
   int _currentIndex = -1;
@@ -168,6 +170,7 @@ class PlayerController extends ChangeNotifier {
           _playbackState = SpitizenPlaybackState.paused;
         }
       }
+      syncDiscordPresence();
       notifyListeners();
     }));
 
@@ -506,6 +509,7 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
     try {
       await audioHandler?.seek(clamped);
+      syncDiscordPresence();
     } catch (_) {}
   }
 
@@ -537,7 +541,20 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void syncDiscordPresence() {
+    final settings = storage.loadSettings();
+    _discordRpc.updateListening(
+      enabled: settings.discordRpcEnabled,
+      clientId: settings.discordClientId,
+      track: currentTrack,
+      isPlaying: isPlaying,
+      position: _position,
+      duration: duration,
+    );
+  }
+
   void syncNotificationSettings(AppSettings settings) {
+    syncDiscordPresence();
     audioHandler?.updateNotificationConfig(
       showMediaControls: settings.playbackNotification && settings.mediaControls,
     );
@@ -740,6 +757,7 @@ class PlayerController extends ChangeNotifier {
   void dispose() {
     _sleepTimer?.cancel();
     streamResolver.dispose();
+    _discordRpc.dispose();
     for (final s in _subs) {
       s.cancel();
     }

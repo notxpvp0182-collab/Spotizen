@@ -75,6 +75,7 @@ jobs:
         shell: pwsh
         run: |
           flutter build windows --release --dart-define="SPITIZEN_API_URL=http://node1.nitrobd.cloud:6449"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress

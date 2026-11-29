@@ -14,18 +14,10 @@ Future<void> playWithDataCheck(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Streaming on Mobile Data'),
-        content: const Text(
-          'You are currently on cellular data and Mobile Data Warning is enabled in Data Saver settings. Stream this track now?',
-        ),
+        content: const Text('Mobile Data Alert is active. Stream now?'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Stream Now'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Stream')),
         ],
       ),
     );
@@ -78,12 +70,7 @@ Future<void> showAddToPlaylistDialog(
                   }
                 },
               ),
-              if (playlists.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Text('No local playlists yet. Create one above!'),
-                )
-              else
+              if (playlists.isNotEmpty)
                 Flexible(
                   child: ListView.builder(
                     shrinkWrap: true,
@@ -175,6 +162,7 @@ class TrackTile extends StatelessWidget {
   final List<Track>? contextQueue;
   final int? indexNumber;
   final VoidCallback? onRemoveFromPlaylist;
+  final VoidCallback? onDeleteDownload;
 
   const TrackTile({
     super.key,
@@ -183,6 +171,7 @@ class TrackTile extends StatelessWidget {
     this.contextQueue,
     this.indexNumber,
     this.onRemoveFromPlaylist,
+    this.onDeleteDownload,
   });
 
   @override
@@ -191,10 +180,12 @@ class TrackTile extends StatelessWidget {
     final player = appState.player;
     final isCurrent = player.currentTrack?.id == track.id;
     final isFav = player.isFavorite(track.id);
+    final isDl = appState.downloads.isDownloaded(track.id);
+    final isDownloading = appState.downloads.isDownloading(track.id);
     final compact = appState.settings.compactMode;
 
     return Material(
-      color: isCurrent ? colors.accent.withValues(alpha: 0.12) : Colors.transparent,
+      color: isCurrent ? colors.accent.withValues(alpha: 0.13) : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -224,21 +215,35 @@ class TrackTile extends StatelessWidget {
                 url: track.artworkUrl,
                 size: compact ? 42 : 48,
                 appState: appState,
+                fallbackIcon: track.sourceName == 'local'
+                    ? Icons.audio_file_rounded
+                    : Icons.music_note_rounded,
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      track.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14.5,
-                        color: isCurrent ? colors.accent : colors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        if (isDl)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 5),
+                            child: Icon(Icons.download_done_rounded, size: 14, color: colors.accent),
+                          ),
+                        Expanded(
+                          child: Text(
+                            track.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14.5,
+                              color: isCurrent ? colors.accent : colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -250,11 +255,27 @@ class TrackTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                track.formattedDuration,
-                style: TextStyle(fontSize: 12, color: colors.textMuted),
-              ),
+              if (isDownloading)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      value: appState.downloads.progressFor(track.id),
+                      strokeWidth: 2.2,
+                      color: colors.accent,
+                    ),
+                  ),
+                )
+              else if (track.duration > Duration.zero)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Text(
+                    track.formattedDuration,
+                    style: TextStyle(fontSize: 12, color: colors.textMuted),
+                  ),
+                ),
               IconButton(
                 tooltip: isFav ? 'Remove Favorite' : 'Favorite',
                 icon: Icon(
@@ -297,18 +318,20 @@ class TrackTile extends StatelessWidget {
                           SnackBar(content: Text('Downloading "${track.title}"...')),
                         );
                       }
-                      final saved = await player.downloadTrack(track);
+                      final saved = await appState.downloadSong(track);
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
                               saved != null
-                                  ? 'Saved "${track.title}" to Downloads & Local Library'
+                                  ? 'Downloaded "${track.title}" to Library → Downloads'
                                   : 'Download failed for "${track.title}"',
                             ),
                           ),
                         );
                       }
+                    case 'delete_download':
+                      onDeleteDownload?.call();
                     case 'favorite':
                       await player.toggleFavorite(track);
                     case 'artist':
@@ -324,13 +347,16 @@ class TrackTile extends StatelessWidget {
                   const PopupMenuItem(value: 'next', child: Text('Play Next')),
                   const PopupMenuItem(value: 'queue', child: Text('Add to Queue')),
                   const PopupMenuItem(value: 'playlist', child: Text('Add to Playlist')),
-                  if (track.sourceName != 'local')
+                  if (track.sourceName != 'local' && !isDl)
                     const PopupMenuItem(value: 'download', child: Text('Download Song')),
-                  PopupMenuItem(
-                    value: 'favorite',
-                    child: Text(isFav ? 'Unfavorite' : 'Favorite'),
-                  ),
-                  const PopupMenuItem(value: 'artist', child: Text('Go to Artist')),
+                  if (onDeleteDownload != null)
+                    const PopupMenuItem(
+                      value: 'delete_download',
+                      child: Text('Delete Download', style: TextStyle(color: Colors.redAccent)),
+                    ),
+                  PopupMenuItem(value: 'favorite', child: Text(isFav ? 'Unfavorite' : 'Favorite')),
+                  if (track.sourceName != 'local')
+                    const PopupMenuItem(value: 'artist', child: Text('Go to Artist')),
                   if (onRemoveFromPlaylist != null)
                     const PopupMenuItem(
                       value: 'remove',

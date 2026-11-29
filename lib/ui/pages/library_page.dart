@@ -13,7 +13,25 @@ class LibraryPage extends StatefulWidget {
 }
 
 class _LibraryPageState extends State<LibraryPage> {
-  static const _tabs = ['Playlists', 'Favorites', 'Recently Played', 'Local', 'Albums', 'Artists'];
+  final TextEditingController _localSearchCtrl = TextEditingController();
+  final TextEditingController _downloadSearchCtrl = TextEditingController();
+
+  static const _tabs = [
+    'Playlists',
+    'Downloads',
+    'Local',
+    'Favorites',
+    'Recently Played',
+    'Albums',
+    'Artists',
+  ];
+
+  @override
+  void dispose() {
+    _localSearchCtrl.dispose();
+    _downloadSearchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,63 +52,57 @@ class _LibraryPageState extends State<LibraryPage> {
                   style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
                 ),
               ),
-              FilledButton.icon(
-                onPressed: () => showCreatePlaylistDialog(context, appState),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('New Playlist'),
-              ),
+              if (selectedTab == 2)
+                FilledButton.tonalIcon(
+                  onPressed: appState.localMusic.isScanning
+                      ? null
+                      : () => appState.localMusic.scanLocalMusic(),
+                  icon: appState.localMusic.isScanning
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded, size: 18),
+                  label: Text(appState.localMusic.isScanning ? 'Scanning' : 'Scan'),
+                )
+              else
+                FilledButton.icon(
+                  onPressed: () => showCreatePlaylistDialog(context, appState),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('New Playlist'),
+                ),
             ],
           ),
         ),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: _tabs.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, index) {
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: List.generate(_tabs.length, (index) {
               final active = selectedTab == index;
-              return GestureDetector(
-                onTap: () {
-                  appState.setLibraryTab(index);
-                  if (index == 3 && appState.player.localTracks.isEmpty) {
-                    appState.player.scanLocalMusic(requestPermission: true);
-                  }
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: active ? colors.accent : colors.elevated,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: active ? colors.accent : colors.border, width: 0.7),
-                  ),
-                  child: Text(
-                    _tabs[index],
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                      color: active ? Colors.white : colors.textPrimary,
-                    ),
-                  ),
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(_tabs[index]),
+                  selected: active,
+                  onSelected: (_) {
+                    appState.selectLibraryTab(index);
+                    if (index == 2 &&
+                        appState.localMusic.localTracks.isEmpty &&
+                        !appState.localMusic.isScanning) {
+                      appState.localMusic.scanLocalMusic();
+                    }
+                  },
                 ),
               );
-            },
+            }),
           ),
         ),
         const SizedBox(height: 12),
         Expanded(
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: anim,
-              child: SlideTransition(
-                position: Tween<Offset>(begin: const Offset(0.04, 0), end: Offset.zero)
-                    .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
-                child: child,
-              ),
-            ),
+            duration: const Duration(milliseconds: 200),
             child: KeyedSubtree(
               key: ValueKey('lib_tab_$selectedTab'),
               child: _buildTabContent(selectedTab, colors),
@@ -101,18 +113,18 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  Widget _buildTabContent(int tabIndex, SpitizenColors colors) {
+  Widget _buildTabContent(int tab, SpitizenColors colors) {
     final appState = widget.appState;
     final player = appState.player;
 
-    switch (tabIndex) {
+    switch (tab) {
       case 0: // Playlists
         final playlists = player.playlists;
         if (playlists.isEmpty) {
           return _EmptyLibraryState(
             icon: Icons.queue_music_rounded,
             title: 'No playlists yet',
-            subtitle: 'Create playlists and add online or local songs.',
+            subtitle: 'Create local playlists anytime — no account required.',
             actionLabel: 'Create Playlist',
             onAction: () => showCreatePlaylistDialog(context, appState),
           );
@@ -136,11 +148,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 icon: Icon(Icons.play_circle_fill_rounded, color: colors.accent, size: 34),
                 onPressed: pl.tracks.isEmpty
                     ? null
-                    : () => playWithDataCheck(
-                          context,
-                          appState,
-                          () => player.playTracks(pl.tracks),
-                        ),
+                    : () => playWithDataCheck(context, appState, () => player.playTracks(pl.tracks)),
               ),
               onTap: () => appState.openCollection(
                 CollectionRoute(
@@ -154,12 +162,131 @@ class _LibraryPageState extends State<LibraryPage> {
           },
         );
 
-      case 1: // Favorites
+      case 1: // Downloads
+        final q = _downloadSearchCtrl.text.trim().toLowerCase();
+        final allDl = appState.downloads.downloads;
+        final filteredDl = q.isEmpty
+            ? allDl
+            : allDl
+                .where((t) =>
+                    t.title.toLowerCase().contains(q) || t.artist.toLowerCase().contains(q))
+                .toList();
+
+        return Column(
+          children: [
+            if (allDl.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: TextField(
+                  controller: _downloadSearchCtrl,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'Search ${allDl.length} downloaded songs...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _downloadSearchCtrl.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _downloadSearchCtrl.clear();
+                              setState(() {});
+                            },
+                          ),
+                  ),
+                ),
+              ),
+            Expanded(
+              child: filteredDl.isEmpty
+                  ? _EmptyLibraryState(
+                      icon: Icons.download_for_offline_outlined,
+                      title: allDl.isEmpty ? 'No downloaded songs yet' : 'No matching downloads',
+                      subtitle: allDl.isEmpty
+                          ? 'Tap the 3-dot menu on any song and choose Download Song to listen offline.'
+                          : 'Try a different keyword.',
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 120),
+                      itemCount: filteredDl.length,
+                      itemBuilder: (_, i) => TrackTile(
+                        track: filteredDl[i],
+                        appState: appState,
+                        contextQueue: filteredDl,
+                        indexNumber: i,
+                        onDeleteDownload: () => appState.downloads.deleteDownload(filteredDl[i].id),
+                      ),
+                    ),
+            ),
+          ],
+        );
+
+      case 2: // Local MP3/WAV/M4A Audio Files with Instant Search
+        final local = appState.localMusic;
+        final filteredLocal = local.searchLocal(_localSearchCtrl.text);
+
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: TextField(
+                controller: _localSearchCtrl,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Search local MP3, WAV, M4A (${local.localTracks.length})...',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  suffixIcon: _localSearchCtrl.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () {
+                            _localSearchCtrl.clear();
+                            setState(() {});
+                          },
+                        ),
+                ),
+              ),
+            ),
+            if (local.statusMessage != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: Text(local.statusMessage!, style: const TextStyle(color: Colors.redAccent)),
+              ),
+            Expanded(
+              child: local.isScanning && local.localTracks.isEmpty
+                  ? Center(child: CircularProgressIndicator(color: colors.accent))
+                  : filteredLocal.isEmpty
+                      ? _EmptyLibraryState(
+                          icon: Icons.folder_open_rounded,
+                          title: local.localTracks.isEmpty
+                              ? 'No local audio found'
+                              : 'No matching local tracks',
+                          subtitle: local.localTracks.isEmpty
+                              ? 'Tap Scan to detect MP3, WAV, M4A & FLAC files on your device.'
+                              : 'Try another search term.',
+                          actionLabel: local.localTracks.isEmpty ? 'Scan Device' : null,
+                          onAction: local.localTracks.isEmpty
+                              ? () => local.scanLocalMusic()
+                              : null,
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 120),
+                          itemCount: filteredLocal.length,
+                          itemBuilder: (_, i) => TrackTile(
+                            track: filteredLocal[i],
+                            appState: appState,
+                            contextQueue: filteredLocal,
+                            indexNumber: i,
+                          ),
+                        ),
+            ),
+          ],
+        );
+
+      case 3: // Favorites
         if (player.favorites.isEmpty) {
           return const _EmptyLibraryState(
             icon: Icons.favorite_border_rounded,
             title: 'No favorite songs yet',
-            subtitle: 'Tap the heart icon on any track to save it here.',
+            subtitle: 'Tap the heart icon on any song to save it here.',
           );
         }
         return ListView.builder(
@@ -173,12 +300,12 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
         );
 
-      case 2: // Recently Played
+      case 4: // Recently Played
         if (player.recentlyPlayed.isEmpty) {
           return const _EmptyLibraryState(
             icon: Icons.history_rounded,
             title: 'Nothing played yet',
-            subtitle: 'Tracks you play appear here automatically.',
+            subtitle: 'Your most recent 50 tracks appear here automatically.',
           );
         }
         return ListView.builder(
@@ -192,66 +319,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
         );
 
-      case 3: // Local Audio (MP3, WAV, M4A, FLAC, OGG, AAC + Downloads)
-        final locals = player.localTracks;
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${locals.length} local audio file${locals.length == 1 ? '' : 's'}',
-                      style: TextStyle(color: colors.textSecondary, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  if (locals.isNotEmpty)
-                    IconButton(
-                      tooltip: 'Shuffle Local',
-                      icon: Icon(Icons.shuffle_rounded, color: colors.accent),
-                      onPressed: () => player.playTracks(locals, shuffle: true),
-                    ),
-                  FilledButton.tonalIcon(
-                    onPressed: player.isScanningLocal
-                        ? null
-                        : () => player.scanLocalMusic(requestPermission: true),
-                    icon: player.isScanningLocal
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh_rounded, size: 18),
-                    label: const Text('Scan Device'),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: locals.isEmpty
-                  ? _EmptyLibraryState(
-                      icon: Icons.folder_open_rounded,
-                      title: 'No local MP3 / WAV files found',
-                      subtitle: 'Tap Scan Device to import local songs and downloaded tracks.',
-                      actionLabel: 'Scan Device',
-                      onAction: () => player.scanLocalMusic(requestPermission: true),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 120),
-                      itemCount: locals.length,
-                      itemBuilder: (_, i) => TrackTile(
-                        track: locals[i],
-                        appState: appState,
-                        contextQueue: locals,
-                        indexNumber: i,
-                      ),
-                    ),
-            ),
-          ],
-        );
-
-      case 4: // Albums
+      case 5: // Albums
         final albums = player.libraryAlbums;
         if (albums.isEmpty) {
           return const _EmptyLibraryState(

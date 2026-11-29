@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import '../models/media_models.dart';
 import '../models/settings_models.dart';
 import 'api_client.dart';
+import 'download_service.dart';
+import 'local_music_service.dart';
 import 'player_controller.dart';
 import 'storage_service.dart';
 
@@ -29,13 +31,14 @@ class AppState extends ChangeNotifier {
   final StorageService storage;
   final ApiClient api;
   final PlayerController player;
+  final DownloadService downloads;
+  final LocalMusicService localMusic;
 
   AppSettings _settings;
   LavalinkConfig _lavalinkConfig;
   LavalinkHealthResult _lavalinkHealth = const LavalinkHealthResult();
   int _cacheBytes = 0;
 
-  /// 0 = Home, 1 = Search, 2 = Library, 3 = Settings
   int _navIndex = 0;
   int _libraryTabIndex = 0;
   CollectionRoute? _activeCollection;
@@ -44,11 +47,15 @@ class AppState extends ChangeNotifier {
     required this.storage,
     required this.api,
     required this.player,
+    required this.downloads,
+    required this.localMusic,
   })  : _settings = storage.loadSettings(),
         _lavalinkConfig = storage.loadLavalinkConfig() {
+    downloads.addListener(notifyListeners);
+    localMusic.addListener(notifyListeners);
     refreshCacheSize();
-    testLavalinkConnection().ignore();
     player.syncNotificationSettings(_settings);
+    testLavalinkConnection().ignore();
   }
 
   AppSettings get settings => _settings;
@@ -66,8 +73,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setLibraryTab(int index) {
-    _libraryTabIndex = index;
+  void selectLibraryTab(int tabIndex) {
+    _libraryTabIndex = tabIndex;
     notifyListeners();
   }
 
@@ -79,6 +86,22 @@ class AppState extends ChangeNotifier {
   void closeCollection() {
     _activeCollection = null;
     notifyListeners();
+  }
+
+  Future<Track?> downloadSong(Track track) async {
+    final base = api.buildStreamUri(track, _settings);
+    final params = Map<String, String>.from(base.queryParameters);
+    params['title'] = track.title;
+    params['artist'] = track.artist;
+    final headers = await api.buildStreamHeaders();
+
+    return downloads.downloadTrack(
+      track: track,
+      resolver: player.streamResolver,
+      settings: _settings,
+      backendStreamUri: base.replace(queryParameters: params),
+      backendHeaders: headers,
+    );
   }
 
   Future<void> updateSettings(AppSettings updated) async {
@@ -100,7 +123,7 @@ class AppState extends ChangeNotifier {
     _lavalinkConfig = const LavalinkConfig();
     _lavalinkHealth = const LavalinkHealthResult(
       status: LavalinkConnectionStatus.disconnected,
-      message: 'Reset to default Spitizen Lavalink configuration',
+      message: 'Reset to default Auto node',
     );
     api.clearMemoryCache();
     notifyListeners();
@@ -112,7 +135,7 @@ class AppState extends ChangeNotifier {
   }) async {
     _lavalinkHealth = const LavalinkHealthResult(
       status: LavalinkConnectionStatus.connecting,
-      message: 'Testing connection...',
+      message: 'Connecting...',
     );
     notifyListeners();
 
@@ -134,5 +157,12 @@ class AppState extends ChangeNotifier {
     api.clearMemoryCache();
     await storage.clearAllCaches();
     await refreshCacheSize();
+  }
+
+  @override
+  void dispose() {
+    downloads.removeListener(notifyListeners);
+    localMusic.removeListener(notifyListeners);
+    super.dispose();
   }
 }

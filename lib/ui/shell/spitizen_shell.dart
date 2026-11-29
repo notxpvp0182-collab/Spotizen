@@ -62,33 +62,31 @@ class _SpitizenShellState extends State<SpitizenShell> {
     return primary?.context?.widget is EditableText;
   }
 
-  Widget _buildMainView(AppState appState) {
+  Widget _buildAnimatedMainView(AppState appState) {
     final collection = appState.activeCollection;
     final Widget page;
     final String pageKey;
+
     if (collection != null) {
+      pageKey = 'col_${collection.kind.name}_${collection.id ?? collection.title}';
       page = CollectionPage(appState: appState, route: collection);
-      pageKey = 'col_${collection.kind}_${collection.id ?? collection.title}';
     } else {
+      pageKey = 'nav_${appState.navIndex}';
       switch (appState.navIndex) {
         case 0:
           page = HomePage(appState: appState);
-          pageKey = 'nav_home';
         case 1:
           page = SearchPage(appState: appState, searchFocusNode: _searchFocusNode);
-          pageKey = 'nav_search';
         case 2:
           page = LibraryPage(appState: appState);
-          pageKey = 'nav_library';
         default:
           page = SettingsPage(appState: appState);
-          pageKey = 'nav_settings';
       }
     }
 
-    final dur = appState.settings.animDuration == Duration.zero
+    final dur = appState.settings.reducedAnimations
         ? Duration.zero
-        : const Duration(milliseconds: 240);
+        : const Duration(milliseconds: 220);
 
     return AnimatedSwitcher(
       duration: dur,
@@ -99,8 +97,7 @@ class _SpitizenShellState extends State<SpitizenShell> {
         return FadeTransition(
           opacity: anim,
           child: SlideTransition(
-            position: Tween<Offset>(begin: const Offset(0, 0.025), end: Offset.zero)
-                .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+            position: Tween<Offset>(begin: const Offset(0, 0.025), end: Offset.zero).animate(anim),
             child: child,
           ),
         );
@@ -147,9 +144,7 @@ class _SpitizenShellState extends State<SpitizenShell> {
               actions: <Type, Action<Intent>>{
                 _PlayPauseIntent: CallbackAction<_PlayPauseIntent>(
                   onInvoke: (_) {
-                    if (!_isTypingInTextField()) {
-                      appState.player.togglePlayPause();
-                    }
+                    if (!_isTypingInTextField()) appState.player.togglePlayPause();
                     return null;
                   },
                 ),
@@ -224,7 +219,7 @@ class _SpitizenShellState extends State<SpitizenShell> {
                       border: Border.all(color: colors.border, width: 0.7),
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: _buildMainView(appState),
+                    child: _buildAnimatedMainView(appState),
                   ),
                 ),
               ],
@@ -243,7 +238,7 @@ class _SpitizenShellState extends State<SpitizenShell> {
       backgroundColor: colors.background,
       body: SafeArea(
         bottom: false,
-        child: _buildMainView(appState),
+        child: _buildAnimatedMainView(appState),
       ),
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,

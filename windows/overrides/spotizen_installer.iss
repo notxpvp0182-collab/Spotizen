@@ -1,28 +1,32 @@
 [Setup]
-AppId={{8F9C2C15-4D1B-4F3A-9C8B-7E6D5A4B3C21}
+AppId={{8F6C2B91-4E53-4B21-9A67-7C391D2045E8}
 AppName=Spotizen
 AppVersion=2.0.0
 AppPublisher=Ahmed
 DefaultDirName={autopf}\Spotizen
 DefaultGroupName=Spotizen
-UninstallDisplayIcon={app}\spitizen.exe
+AllowNoIcons=yes
+OutputDir=..\..
+OutputBaseFilename=Spotizen-Setup
+SetupIconFile=..\..\windows\runner\resources\app_icon.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
-SetupIconFile=windows\runner\resources\app_icon.ico
-OutputDir=.
-OutputBaseFilename=Spotizen-Setup
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\build\windows\x64\runner\Release\spitizen.exe"; DestDir: "{app}"; DestName: "Spotizen.exe"; Flags: ignoreversion
+Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Excludes: "spitizen.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Spotizen"; Filename: "{app}\spitizen.exe"
-Name: "{autodesktop}\Spotizen"; Filename: "{app}\spitizen.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Spotizen"; Filename: "{app}\Spotizen.exe"
+Name: "{autodesktop}\Spotizen"; Filename: "{app}\Spotizen.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\spitizen.exe"; Description: "Launch Spotizen"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Spotizen.exe"; Description: "Launch Spotizen"; Flags: nowait postinstall skipifsilent

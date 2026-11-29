@@ -19,19 +19,18 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
 
   SpitizenAudioHandler() {
     _initSession();
-    _subs.add(_player.playbackEventStream.listen((_) => _broadcastState()));
-    _subs.add(_player.playingStream.listen((_) => _broadcastState()));
-    _subs.add(_player.processingStateStream.listen((state) {
-      _broadcastState();
-      if (state == ProcessingState.completed) {
-        onTrackCompleted?.call();
-      }
-    }));
-    // Update MediaItem duration as soon as ExoPlayer reads real length so Lock Screen seekbar works!
+    _subs.add(_player.playbackEventStream.listen(_broadcastState));
     _subs.add(_player.durationStream.listen((dur) {
       final current = mediaItem.value;
       if (dur != null && dur > Duration.zero && current != null && current.duration != dur) {
-        mediaItem.add(current.copyWith(duration: dur));
+        try {
+          mediaItem.add(current.copyWith(duration: dur));
+        } catch (_) {}
+      }
+    }));
+    _subs.add(_player.processingStateStream.listen((state) {
+      if (state == ProcessingState.completed) {
+        onTrackCompleted?.call();
       }
     }));
   }
@@ -45,21 +44,16 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
       _subs.add(session.becomingNoisyEventStream.listen((_) => pause()));
       _subs.add(session.interruptionEventStream.listen((event) {
         if (event.begin) {
-          switch (event.type) {
-            case AudioInterruptionType.duck:
-              _player.setVolume(0.35);
-            case AudioInterruptionType.pause:
-            case AudioInterruptionType.unknown:
-              pause();
+          if (event.type == AudioInterruptionType.duck) {
+            _player.setVolume(0.35);
+          } else {
+            pause();
           }
         } else {
-          switch (event.type) {
-            case AudioInterruptionType.duck:
-              _player.setVolume(1.0);
-            case AudioInterruptionType.pause:
-              play();
-            case AudioInterruptionType.unknown:
-              break;
+          if (event.type == AudioInterruptionType.duck) {
+            _player.setVolume(1.0);
+          } else if (event.type == AudioInterruptionType.pause) {
+            play();
           }
         }
       }));
@@ -68,13 +62,7 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void updateNotificationConfig({required bool showMediaControls}) {
     _mediaControlsEnabled = showMediaControls;
-    _broadcastState();
-  }
-
-  Future<void> stopCurrentImmediate() async {
-    try {
-      await _player.stop();
-    } catch (_) {}
+    _broadcastState(_player.playbackEvent);
   }
 
   Future<void> loadAndPlay({
@@ -83,53 +71,49 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
     required Map<String, String> headers,
     bool isLocalFile = false,
   }) async {
-    mediaItem.add(
-      MediaItem(
+    try {
+      final item = MediaItem(
         id: track.id,
         title: track.title,
         artist: track.artist,
         album: track.album,
         duration: track.duration > Duration.zero ? track.duration : null,
-        artUri: (track.artworkUrl != null && track.artworkUrl!.isNotEmpty)
+        artUri: (track.artworkUrl != null && track.artworkUrl!.startsWith('http'))
             ? Uri.tryParse(track.artworkUrl!)
             : null,
-      ),
-    );
-    _broadcastState();
+      );
+      mediaItem.add(item);
+      queue.add([item]);
+    } catch (_) {}
 
-    final source = isLocalFile
+    final AudioSource source = isLocalFile || streamUri.scheme == 'file'
         ? AudioSource.file(streamUri.toFilePath())
-        : AudioSource.uri(streamUri, headers: headers);
+        : AudioSource.uri(
+            streamUri,
+            headers: headers.isEmpty ? null : headers,
+          );
 
-    await _player.setAudioSource(source);
+    await _player.setAudioSource(source, preload: true);
     await _player.play();
-    _broadcastState();
   }
 
   @override
-  Future<void> play() async {
-    await _player.play();
-    _broadcastState();
-  }
+  Future<void> play() => _player.play();
 
   @override
-  Future<void> pause() async {
-    await _player.pause();
-    _broadcastState();
-  }
+  Future<void> pause() => _player.pause();
 
   @override
   Future<void> stop() async {
     await _player.stop();
-    _broadcastState();
     await super.stop();
   }
 
   @override
-  Future<void> seek(Duration position) async {
-    await _player.seek(position);
-    _broadcastState();
-  }
+  Future<void> seek(Duration position) => _player.seek(position);
+
+  @override
+  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
 
   @override
   Future<void> skipToNext() async => onSkipNext?.call();
@@ -137,7 +121,7 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> skipToPrevious() async => onSkipPrevious?.call();
 
-  void _broadcastState() {
+  void _broadcastState(PlaybackEvent event) {
     final playing = _player.playing;
     final controls = _mediaControlsEnabled
         ? <MediaControl>[
@@ -149,37 +133,43 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
             playing ? MediaControl.pause : MediaControl.play,
           ];
 
-    playbackState.add(
-      playbackState.value.copyWith(
-        controls: controls,
-        systemActions: _mediaControlsEnabled
-            ? const {
-                MediaAction.play,
-                MediaAction.pause,
-                MediaAction.playPause,
-                MediaAction.stop,
-                MediaAction.seek,
-                MediaAction.seekForward,
-                MediaAction.seekBackward,
-                MediaAction.skipToNext,
-                MediaAction.skipToPrevious,
-              }
-            : const {MediaAction.play, MediaAction.pause, MediaAction.playPause},
-        androidCompactActionIndices: _mediaControlsEnabled ? const [0, 1, 2] : const [0],
-        processingState: const {
-          ProcessingState.idle: AudioProcessingState.idle,
-          ProcessingState.loading: AudioProcessingState.loading,
-          ProcessingState.buffering: AudioProcessingState.buffering,
-          ProcessingState.ready: AudioProcessingState.ready,
-          ProcessingState.completed: AudioProcessingState.completed,
-        }[_player.processingState]!,
-        playing: playing,
-        updatePosition: _player.position,
-        bufferedPosition: _player.bufferedPosition,
-        speed: _player.speed,
-        queueIndex: _player.currentIndex ?? 0,
-      ),
-    );
+    try {
+      playbackState.add(
+        playbackState.value.copyWith(
+          controls: controls,
+          systemActions: _mediaControlsEnabled
+              ? const {
+                  MediaAction.play,
+                  MediaAction.pause,
+                  MediaAction.playPause,
+                  MediaAction.stop,
+                  MediaAction.seek,
+                  MediaAction.seekForward,
+                  MediaAction.seekBackward,
+                  MediaAction.skipToNext,
+                  MediaAction.skipToPrevious,
+                }
+              : const {
+                  MediaAction.play,
+                  MediaAction.pause,
+                  MediaAction.playPause,
+                },
+          androidCompactActionIndices: _mediaControlsEnabled ? const [0, 1, 2] : const [0],
+          processingState: const {
+            ProcessingState.idle: AudioProcessingState.idle,
+            ProcessingState.loading: AudioProcessingState.loading,
+            ProcessingState.buffering: AudioProcessingState.buffering,
+            ProcessingState.ready: AudioProcessingState.ready,
+            ProcessingState.completed: AudioProcessingState.completed,
+          }[_player.processingState]!,
+          playing: playing,
+          updatePosition: _player.position,
+          bufferedPosition: _player.bufferedPosition,
+          speed: _player.speed,
+          queueIndex: 0,
+        ),
+      );
+    } catch (_) {}
   }
 
   Future<void> disposeHandler() async {

@@ -6,6 +6,8 @@ import 'package:spitizen/core/models/media_models.dart';
 import 'package:spitizen/core/models/settings_models.dart';
 import 'package:spitizen/core/services/api_client.dart';
 import 'package:spitizen/core/services/app_state.dart';
+import 'package:spitizen/core/services/download_service.dart';
+import 'package:spitizen/core/services/local_music_service.dart';
 import 'package:spitizen/core/services/player_controller.dart';
 import 'package:spitizen/core/services/storage_service.dart';
 import 'package:spitizen/core/theme/spitizen_theme.dart';
@@ -81,12 +83,20 @@ void main() {
     api.dispose();
   });
 
-  testWidgets('Spitizen branding & navigation state work cleanly', (tester) async {
+  testWidgets('Spotizen branding, About developer & Library tab state work cleanly', (tester) async {
     final storage = StorageService();
     await storage.init();
+    final downloads = DownloadService();
+    final localMusic = LocalMusicService();
     final api = ApiClient(storage: storage);
-    final player = PlayerController(storage: storage, api: api);
-    final appState = AppState(storage: storage, api: api, player: player);
+    final player = PlayerController(storage: storage, api: api, downloadService: downloads);
+    final appState = AppState(
+      storage: storage,
+      api: api,
+      player: player,
+      downloads: downloads,
+      localMusic: localMusic,
+    );
 
     await tester.pumpWidget(
       MaterialApp(
@@ -95,11 +105,13 @@ void main() {
       ),
     );
     expect(find.text('Spotizen'), findsOneWidget);
+    expect(AppConstants.developerName, 'Ahmed');
 
-    appState.selectNav(2, libraryTab: 1);
-    expect(appState.navIndex, 2);
-    expect(appState.libraryTabIndex, 1);
+    appState.selectLibraryTab(3);
+    expect(appState.libraryTabIndex, 3);
 
+    appState.dispose();
+    downloads.dispose();
     player.dispose();
     api.dispose();
   });

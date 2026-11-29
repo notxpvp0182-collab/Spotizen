@@ -1,149 +1,198 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/media_models.dart';
 
-class LocalMusicService {
-  static const _audioExts = {'.mp3', '.wav', '.m4a', '.flac', '.ogg', '.aac', '.opus'};
+class LocalMusicService extends ChangeNotifier {
+  static const _kLocalCache = 'spotizen_local_tracks_v2';
+  static const _permChannel = MethodChannel('com.spotizen/permissions');
 
-  Future<bool> ensurePermission() async {
-    if (kIsWeb) return false;
-    if (!Platform.isAndroid) return true;
+  List<Track> _localTracks = [];
+  bool _scanning = false;
+  String? _statusMessage;
+
+  List<Track> get localTracks => List.unmodifiable(_localTracks);
+  bool get isScanning => _scanning;
+  String? get statusMessage => _statusMessage;
+
+  Future<void> init() async {
     try {
-      final audioStatus = await Permission.audio.status;
-      if (audioStatus.isGranted) return true;
-      final reqAudio = await Permission.audio.request();
-      if (reqAudio.isGranted) return true;
-
-      final storageStatus = await Permission.storage.status;
-      if (storageStatus.isGranted) return true;
-      final reqStorage = await Permission.storage.request();
-      return reqStorage.isGranted;
-    } catch (_) {
-      return false;
-    }
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kLocalCache);
+      if (raw != null) {
+        _localTracks = (jsonDecode(raw) as List<dynamic>)
+            .whereType<Map<String, dynamic>>()
+            .map(Track.fromJson)
+            .toList();
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 
-  Future<Directory> getSpotizenDownloadDir() async {
-    if (!kIsWeb && Platform.isAndroid) {
-      final publicDir = Directory('/storage/emulated/0/Download/Spotizen Downloads');
-      try {
-        if (!await publicDir.exists()) {
-          await publicDir.create(recursive: true);
-        }
-        return publicDir;
-      } catch (_) {}
-    }
-    if (!kIsWeb && Platform.isWindows) {
-      final userHome = Platform.environment['USERPROFILE'];
-      if (userHome != null && userHome.isNotEmpty) {
-        final winDir = Directory('$userHome\\Music\\Spotizen');
+  List<Track> searchLocal(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return _localTracks;
+    return _localTracks.where((t) {
+      return t.title.toLowerCase().contains(q) ||
+          t.artist.toLowerCase().contains(q) ||
+          t.album.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  Future<void> scanLocalMusic() async {
+    if (_scanning || kIsWeb) return;
+    _scanning = true;
+    _statusMessage = null;
+    notifyListeners();
+
+    try {
+      if (Platform.isAndroid) {
         try {
-          if (!await winDir.exists()) await winDir.create(recursive: true);
-          return winDir;
+          final granted = await _permChannel.invokeMethod<bool>('requestAudioPermission');
+          if (granted == false) {
+            _statusMessage = 'Audio storage permission required to detect local MP3/WAV files.';
+            _scanning = false;
+            notifyListeners();
+            return;
+          }
         } catch (_) {}
       }
+
+      final roots = await _collectCandidateFolders();
+      final rawResults = await Isolate.run(() => _scanFoldersInIsolate(roots));
+
+      _localTracks = rawResults.map((m) {
+        final path = m['path']!;
+        return Track(
+          id: 'local-${path.hashCode.abs()}',
+          title: m['title']!,
+          artist: m['artist']!,
+          album: m['album']!,
+          uri: Uri.file(path).toString(),
+          sourceName: 'local',
+          streamQuality: m['ext']!.toUpperCase(),
+        );
+      }).toList();
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _kLocalCache,
+        jsonEncode(_localTracks.take(500).map((t) => t.toJson()).toList()),
+      );
+    } catch (e) {
+      _statusMessage = 'Scan error: ${e.toString().split('\n').first}';
     }
-    final appDoc = await getApplicationDocumentsDirectory();
-    final fallback = Directory('${appDoc.path}${Platform.pathSeparator}SpotizenDownloads');
-    if (!await fallback.exists()) {
-      await fallback.create(recursive: true);
-    }
-    return fallback;
+
+    _scanning = false;
+    notifyListeners();
   }
 
-  Future<List<Track>> scanLocalAudio({bool requestPermission = false}) async {
-    if (kIsWeb) return [];
-    if (Platform.isAndroid && requestPermission) {
-      await ensurePermission();
-    }
-
-    final roots = <Directory>[];
+  Future<List<String>> _collectCandidateFolders() async {
+    final dirs = <String>[];
     if (Platform.isAndroid) {
-      for (final p in [
-        '/storage/emulated/0/Download/Spotizen Downloads',
-        '/storage/emulated/0/Music',
-        '/storage/emulated/0/Download',
-        '/storage/emulated/0/Audio',
-        '/storage/emulated/0/Recordings',
+      const base = '/storage/emulated/0';
+      for (final sub in [
+        'Music',
+        'Download',
+        'Downloads',
+        'Audiobooks',
+        'Recordings',
+        'Podcasts',
+        'Ringtones',
+        'Snaptube/download/SnapTube Audio',
+        'VidMate/download',
       ]) {
-        roots.add(Directory(p));
+        final p = '$base/$sub';
+        if (Directory(p).existsSync()) dirs.add(p);
       }
-    } else if (Platform.isWindows) {
-      final home = Platform.environment['USERPROFILE'];
-      if (home != null && home.isNotEmpty) {
-        roots.add(Directory('$home\\Music'));
-        roots.add(Directory('$home\\Downloads'));
-      }
-    }
-
-    try {
-      final appDir = await getSpotizenDownloadDir();
-      roots.add(appDir);
-    } catch (_) {}
-
-    final seenPaths = <String>{};
-    final tracks = <Track>[];
-
-    for (final dir in roots) {
       try {
-        if (!await dir.exists()) continue;
-        await _walkDir(dir, seenPaths, tracks, depth: 0);
+        final ext = await getExternalStorageDirectory();
+        if (ext != null) dirs.add('${ext.path}/SpotizenDownloads');
       } catch (_) {}
-    }
-
-    tracks.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-    return tracks;
-  }
-
-  Future<void> _walkDir(
-    Directory dir,
-    Set<String> seenPaths,
-    List<Track> out, {
-    required int depth,
-  }) async {
-    if (depth > 4 || out.length >= 600) return;
-    try {
-      await for (final entity in dir.list(followLinks: false)) {
-        if (out.length >= 600) break;
-        if (entity is Directory) {
-          final base = entity.path.split(Platform.pathSeparator).last;
-          if (base.startsWith('.') || base == 'Android') continue;
-          await _walkDir(entity, seenPaths, out, depth: depth + 1);
-        } else if (entity is File) {
-          final path = entity.path;
-          final lower = path.toLowerCase();
-          final dot = lower.lastIndexOf('.');
-          if (dot < 0) continue;
-          final ext = lower.substring(dot);
-          if (!_audioExts.contains(ext)) continue;
-          if (!seenPaths.add(path)) continue;
-
-          final fileName = path.split(Platform.pathSeparator).last;
-          final rawName = fileName.substring(0, fileName.lastIndexOf('.')).trim();
-          String title = rawName;
-          String artist = 'Local Audio';
-          if (rawName.contains(' - ')) {
-            final parts = rawName.split(' - ');
-            title = parts.first.trim();
-            artist = parts.sublist(1).join(' - ').trim();
-          }
-
-          final parentFolder = entity.parent.path.split(Platform.pathSeparator).last;
-          out.add(
-            Track(
-              id: 'local:${path.hashCode}',
-              title: title.isEmpty ? fileName : title,
-              artist: artist.isEmpty ? 'Local Audio' : artist,
-              album: parentFolder.isEmpty ? 'Device Storage' : parentFolder,
-              uri: path,
-              sourceName: 'local',
-              streamQuality: ext.replaceFirst('.', '').toUpperCase(),
-            ),
-          );
+    } else if (Platform.isWindows) {
+      final home = Platform.environment['USERPROFILE'] ?? '';
+      if (home.isNotEmpty) {
+        for (final sub in ['Music', 'Downloads', 'Desktop']) {
+          final p = '$home\\$sub';
+          if (Directory(p).existsSync()) dirs.add(p);
         }
       }
-    } catch (_) {}
+      try {
+        final docs = await getApplicationDocumentsDirectory();
+        dirs.add('${docs.path}\\SpotizenDownloads');
+      } catch (_) {}
+    }
+    return dirs.toSet().toList();
   }
+}
+
+List<Map<String, String>> _scanFoldersInIsolate(List<String> roots) {
+  const validExts = {'.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.opus'};
+  const skipNames = {'android', 'dcim', 'pictures', 'movies', 'thumbnails', '.thumbnails', 'cache'};
+  final seen = <String>{};
+  final found = <Map<String, String>>[];
+
+  void walk(Directory dir, int depth) {
+    if (depth > 4 || found.length >= 1500) return;
+    List<FileSystemEntity> entries;
+    try {
+      entries = dir.listSync(followLinks: false);
+    } catch (_) {
+      return;
+    }
+
+    for (final entity in entries) {
+      final path = entity.path;
+      final name = path.split(Platform.pathSeparator).last;
+      if (name.startsWith('.')) continue;
+
+      if (entity is Directory) {
+        if (skipNames.contains(name.toLowerCase())) continue;
+        walk(entity, depth + 1);
+      } else if (entity is File) {
+        final dot = name.lastIndexOf('.');
+        if (dot <= 0) continue;
+        final ext = name.substring(dot).toLowerCase();
+        if (!validExts.contains(ext)) continue;
+        if (seen.contains(path)) continue;
+        try {
+          if (entity.lengthSync() < 8192) continue;
+        } catch (_) {
+          continue;
+        }
+        seen.add(path);
+
+        final baseName = name.substring(0, dot).replaceAll('_', ' ').trim();
+        String title = baseName;
+        String artist = 'Local Audio';
+        if (baseName.contains(' - ')) {
+          final parts = baseName.split(' - ');
+          if (parts.length >= 2) {
+            artist = parts.first.trim();
+            title = parts.sublist(1).join(' - ').trim();
+          }
+        }
+        final folderName = dir.path.split(Platform.pathSeparator).last;
+        found.add({
+          'path': path,
+          'title': title.isEmpty ? baseName : title,
+          'artist': artist,
+          'album': folderName.isEmpty ? 'Local Storage' : folderName,
+          'ext': ext.substring(1),
+        });
+      }
+    }
+  }
+
+  for (final root in roots) {
+    final d = Directory(root);
+    if (d.existsSync()) walk(d, 0);
+  }
+
+  found.sort((a, b) => a['title']!.toLowerCase().compareTo(b['title']!.toLowerCase()));
+  return found;
 }

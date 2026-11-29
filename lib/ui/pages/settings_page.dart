@@ -15,6 +15,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   int? _selectedCategoryIndex;
+  final TextEditingController _nodeNameCtrl = TextEditingController();
   late TextEditingController _uriCtrl;
   late TextEditingController _hostCtrl;
   late TextEditingController _portCtrl;
@@ -37,7 +38,6 @@ class _SettingsPageState extends State<SettingsPage> {
     super.initState();
     final cfg = widget.appState.lavalinkConfig;
     _mode = cfg.mode;
-    // Never expose default server host/port in text fields
     final isCustomHost = cfg.mode == LavalinkConfigMode.customHost &&
         cfg.customHost != AppConstants.defaultLavalinkHost;
     _uriCtrl = TextEditingController(text: cfg.customUri);
@@ -52,6 +52,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
+    _nodeNameCtrl.dispose();
     _uriCtrl.dispose();
     _hostCtrl.dispose();
     _portCtrl.dispose();
@@ -88,7 +89,7 @@ class _SettingsPageState extends State<SettingsPage> {
       return Row(
         children: [
           Container(
-            width: 260,
+            width: 264,
             decoration: BoxDecoration(
               border: Border(right: BorderSide(color: colors.border, width: 0.7)),
             ),
@@ -149,11 +150,11 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           Expanded(
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
+              duration: const Duration(milliseconds: 240),
               transitionBuilder: (child, anim) => FadeTransition(
                 opacity: anim,
                 child: SlideTransition(
-                  position: Tween<Offset>(begin: const Offset(0.03, 0), end: Offset.zero)
+                  position: Tween<Offset>(begin: const Offset(0.04, 0), end: Offset.zero)
                       .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
                   child: child,
                 ),
@@ -168,9 +169,8 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     }
 
-    // Mobile Category Navigation with Smooth Slide/Fade Animation
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 240),
       transitionBuilder: (child, anim) => FadeTransition(
         opacity: anim,
         child: SlideTransition(
@@ -191,57 +191,63 @@ class _SettingsPageState extends State<SettingsPage> {
       key: const ValueKey('mobile_category_list'),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
       children: [
-        const Text(
-          'Settings',
-          style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-        ),
+        const Text('Settings', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
         const SizedBox(height: 16),
         ...List.generate(_categories.length, (i) {
           final cat = _categories[i];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Material(
-              color: colors.card,
-              borderRadius: BorderRadius.circular(14),
-              child: InkWell(
+          return TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.0, end: 1.0),
+            duration: Duration(milliseconds: 180 + (i * 40)),
+            curve: Curves.easeOutCubic,
+            builder: (_, val, child) => Opacity(
+              opacity: val,
+              child: Transform.translate(offset: Offset(0, 14 * (1 - val)), child: child),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Material(
+                color: colors.card,
                 borderRadius: BorderRadius.circular(14),
-                onTap: () => setState(() => _selectedCategoryIndex = i),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: colors.border, width: 0.7),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: colors.accent.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(cat.icon, color: colors.accent, size: 21),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          cat.title,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      if (i == 3 && health.status == LavalinkConnectionStatus.connected)
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => setState(() => _selectedCategoryIndex = i),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: colors.border, width: 0.7),
+                    ),
+                    child: Row(
+                      children: [
                         Container(
-                          margin: const EdgeInsets.only(right: 8),
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF22C55E),
-                            shape: BoxShape.circle,
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: colors.accent.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(cat.icon, color: colors.accent, size: 21),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            cat.title,
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                           ),
                         ),
-                      Icon(Icons.arrow_forward_ios_rounded, size: 15, color: colors.textMuted),
-                    ],
+                        if (i == 3 && health.status == LavalinkConnectionStatus.connected)
+                          Container(
+                            margin: const EdgeInsets.only(right: 8),
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF22C55E),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        Icon(Icons.arrow_forward_ios_rounded, size: 15, color: colors.textMuted),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -253,10 +259,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _buildCategoryDetail(int index, SpitizenColors colors, {required bool isDesktop}) {
-    final appState = widget.appState;
-    final settings = appState.settings;
     final title = _categories[index].title;
-
     return ListView(
       key: ValueKey('cat_detail_$index'),
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
@@ -270,10 +273,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               const SizedBox(width: 4),
             ],
-            Text(
-              title,
-              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
-            ),
+            Text(title, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
           ],
         ),
         const SizedBox(height: 16),
@@ -285,7 +285,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Column(
-            children: _buildCategoryControls(index, settings, colors),
+            children: _buildCategoryControls(index, widget.appState.settings, colors),
           ),
         ),
       ],
@@ -294,6 +294,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   List<Widget> _buildCategoryControls(int index, AppSettings settings, SpitizenColors colors) {
     final appState = widget.appState;
+    final player = appState.player;
 
     switch (index) {
       case 0: // Appearance
@@ -371,6 +372,41 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           ListTile(
+            title: const Text('Playback Speed', style: TextStyle(fontWeight: FontWeight.w600)),
+            trailing: DropdownButton<double>(
+              value: player.playbackSpeed,
+              underline: const SizedBox.shrink(),
+              items: const [
+                DropdownMenuItem(value: 0.75, child: Text('0.75x')),
+                DropdownMenuItem(value: 1.0, child: Text('1.0x')),
+                DropdownMenuItem(value: 1.25, child: Text('1.25x')),
+                DropdownMenuItem(value: 1.5, child: Text('1.5x')),
+                DropdownMenuItem(value: 2.0, child: Text('2.0x')),
+              ],
+              onChanged: (v) {
+                if (v != null) player.setPlaybackSpeed(v);
+              },
+            ),
+          ),
+          ListTile(
+            title: const Text('Sleep Timer', style: TextStyle(fontWeight: FontWeight.w600)),
+            trailing: DropdownButton<int>(
+              value: player.sleepTimerRemaining == null ? 0 : 30,
+              underline: const SizedBox.shrink(),
+              items: const [
+                DropdownMenuItem(value: 0, child: Text('Off')),
+                DropdownMenuItem(value: 15, child: Text('15 min')),
+                DropdownMenuItem(value: 30, child: Text('30 min')),
+                DropdownMenuItem(value: 60, child: Text('60 min')),
+              ],
+              onChanged: (v) {
+                if (v != null) {
+                  player.setSleepTimer(v == 0 ? null : Duration(minutes: v));
+                }
+              },
+            ),
+          ),
+          ListTile(
             title: Text(
               'Crossfade • ${settings.crossfadeSeconds}s',
               style: const TextStyle(fontWeight: FontWeight.w600),
@@ -418,7 +454,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ];
 
-      case 3: // Lavalink (Default URLs completely hidden + Auto connected)
+      case 3: // Lavalink (Auto / URI Mode / Host Mode — Default URL hidden)
         final health = appState.lavalinkHealth;
         return [
           Padding(
@@ -452,13 +488,18 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 16),
                 if (_mode == LavalinkConfigMode.customUri) ...[
                   TextField(
+                    controller: _nodeNameCtrl,
+                    decoration: const InputDecoration(labelText: 'Node Name'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
                     controller: _uriCtrl,
                     decoration: const InputDecoration(
                       labelText: 'URI',
-                      hintText: 'https://your-lavalink-host:port',
+                      hintText: 'http://host:port',
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   TextField(
                     controller: _passwordCtrl,
                     obscureText: true,
@@ -467,6 +508,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   const SizedBox(height: 16),
                 ],
                 if (_mode == LavalinkConfigMode.customHost) ...[
+                  TextField(
+                    controller: _nodeNameCtrl,
+                    decoration: const InputDecoration(labelText: 'Node Name'),
+                  ),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
@@ -486,7 +532,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   TextField(
                     controller: _passwordCtrl,
                     obscureText: true,
@@ -512,7 +558,9 @@ class _SettingsPageState extends State<SettingsPage> {
                         _passwordCtrl.clear();
                         await appState.testLavalinkConnection(overrideConfig: cfg);
                       },
-                      child: Text(_mode == LavalinkConfigMode.backendDefault ? 'Reconnect' : 'Save & Connect'),
+                      child: Text(
+                        _mode == LavalinkConfigMode.backendDefault ? 'Reconnect' : 'Save & Connect',
+                      ),
                     ),
                     const SizedBox(width: 10),
                     if (_mode != LavalinkConfigMode.backendDefault)
@@ -520,6 +568,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         onPressed: () async {
                           await appState.resetLavalinkConfig();
                           setState(() {
+                            _nodeNameCtrl.clear();
                             _uriCtrl.clear();
                             _hostCtrl.clear();
                             _portCtrl.clear();
@@ -545,6 +594,13 @@ class _SettingsPageState extends State<SettingsPage> {
             trailing: Text(
               _formatBytes(appState.cacheBytes),
               style: TextStyle(color: colors.accent, fontWeight: FontWeight.w700),
+            ),
+          ),
+          ListTile(
+            title: const Text('Downloaded Songs', style: TextStyle(fontWeight: FontWeight.w600)),
+            trailing: Text(
+              '${appState.downloads.downloads.length}',
+              style: TextStyle(color: colors.textSecondary, fontWeight: FontWeight.w700),
             ),
           ),
           Padding(
@@ -596,7 +652,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (v) => appState.updateSettings(settings.copyWith(reducedAnimations: v)),
           ),
           ListTile(
-            title: const Text('Artwork Resolution', style: TextStyle(fontWeight: FontWeight.w600)),
+            title: const Text('Artwork Quality', style: TextStyle(fontWeight: FontWeight.w600)),
             trailing: DropdownButton<ImageQualityMode>(
               value: settings.imageQuality,
               underline: const SizedBox.shrink(),
@@ -624,7 +680,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ];
 
-      default: // About Spotizen (No source links — clean About + Developer: Ahmed)
+      default: // About Spotizen (কোনো সোর্স লিংক বা লাইসেন্স ছাড়া — শুধু অ্যাপ ইনফো ও Developer: Ahmed)
         return [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
@@ -633,17 +689,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 SpitizenLogo(size: 62, showWordmark: false, accent: colors.accent),
                 const SizedBox(height: 12),
                 const Text(
-                  'Spotizen',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -0.5),
+                  AppConstants.appName,
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
-                  'Version ${AppConstants.version}',
-                  style: TextStyle(color: colors.accent, fontWeight: FontWeight.w700, fontSize: 13.5),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Spotizen is a modern red-and-black music streaming and offline audio player crafted for fast streaming, smooth performance, local audio playback, and custom playlists across Android and Windows.',
+                  'Spotizen is a fast, modern music streaming and offline audio player crafted for smooth listening across Android and Windows.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: colors.textSecondary, fontSize: 13.5, height: 1.45),
                 ),
@@ -652,22 +703,22 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const Divider(height: 1),
           const ListTile(
-            leading: Icon(Icons.code_rounded),
             title: Text('Developer', style: TextStyle(fontWeight: FontWeight.w600)),
             trailing: Text(
               AppConstants.developerName,
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
             ),
           ),
           const ListTile(
-            leading: Icon(Icons.devices_rounded),
-            title: Text('Platforms', style: TextStyle(fontWeight: FontWeight.w600)),
-            trailing: Text('Android & Windows'),
+            title: Text('Version', style: TextStyle(fontWeight: FontWeight.w600)),
+            trailing: Text(
+              AppConstants.version,
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
           const ListTile(
-            leading: Icon(Icons.verified_rounded),
-            title: Text('Release', style: TextStyle(fontWeight: FontWeight.w600)),
-            trailing: Text('v${AppConstants.version}'),
+            title: Text('Platform', style: TextStyle(fontWeight: FontWeight.w600)),
+            trailing: Text('Android & Windows'),
           ),
         ];
     }

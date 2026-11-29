@@ -6,6 +6,8 @@ import 'core/constants/app_constants.dart';
 import 'core/services/api_client.dart';
 import 'core/services/app_state.dart';
 import 'core/services/audio_handler.dart';
+import 'core/services/download_service.dart';
+import 'core/services/local_music_service.dart';
 import 'core/services/player_controller.dart';
 import 'core/services/storage_service.dart';
 import 'core/theme/spitizen_theme.dart';
@@ -22,6 +24,13 @@ Future<void> main() async {
 
   final storage = StorageService();
   await storage.init();
+
+  final downloads = DownloadService();
+  await downloads.init();
+
+  final localMusic = LocalMusicService();
+  await localMusic.init();
+
   final api = ApiClient(storage: storage);
 
   SpitizenAudioHandler? audioHandler;
@@ -31,10 +40,10 @@ Future<void> main() async {
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.spitizen.audio.channel',
         androidNotificationChannelName: 'Spotizen Playback',
+        androidNotificationIcon: 'drawable/ic_notification',
         androidNotificationOngoing: true,
         androidStopForegroundOnPause: true,
         androidShowNotificationBadge: false,
-        androidNotificationIcon: 'drawable/ic_stat_spotizen',
         notificationColor: Color(0xFFE50914),
       ),
     );
@@ -48,11 +57,14 @@ Future<void> main() async {
     storage: storage,
     api: api,
     audioHandler: audioHandler,
+    downloadService: downloads,
   );
   final appState = AppState(
     storage: storage,
     api: api,
     player: player,
+    downloads: downloads,
+    localMusic: localMusic,
   );
 
   runApp(SpitizenApp(appState: appState));
@@ -74,9 +86,7 @@ class _SpitizenAppState extends State<SpitizenApp> {
   void initState() {
     super.initState();
     _splashTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) {
-        setState(() => _showSplash = false);
-      }
+      if (mounted) setState(() => _showSplash = false);
     });
   }
 

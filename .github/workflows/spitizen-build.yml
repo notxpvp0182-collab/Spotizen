@@ -32,16 +32,22 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test test/spitizen_test.dart
-      - name: Build Spotizen Android APK
+      - name: Build Android Release APK
         run: |
           flutter build apk --release --dart-define="SPITIZEN_API_URL=http://node1.nitrobd.cloud:6449"
           cp build/app/outputs/flutter-apk/app-release.apk Spotizen-Android.apk
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Spotizen-Android-APK
+          path: Spotizen-Android.apk
+          retention-days: 30
       - name: Publish Spotizen-Android.apk to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v2.0.0"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Spotizen v2.0.0" --notes "Spotizen Official Release (Android APK & Windows Setup Installer)" || true
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Spotizen v2.0.0" --notes "Spotizen Official Android APK & Windows Setup EXE" || true
           gh release upload "$TAG" Spotizen-Android.apk --clobber
 
   build-windows:
@@ -65,7 +71,7 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test test/spitizen_test.dart
-      - name: Build Windows Release & Compile Single Spotizen-Setup.exe Installer
+      - name: Build Windows Release & Compile Spotizen-Setup.exe
         shell: pwsh
         run: |
           flutter build windows --release --dart-define="SPITIZEN_API_URL=http://node1.nitrobd.cloud:6449"
@@ -73,10 +79,16 @@ jobs:
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
           }
-          & $iscc windows\overrides\spotizen_installer.iss
+          & $iscc "windows\overrides\spotizen_installer.iss"
           if (-not (Test-Path "Spotizen-Setup.exe")) {
             throw "Spotizen-Setup.exe was not generated!"
           }
+      - name: Upload Windows Setup EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Spotizen-Windows-Setup-EXE
+          path: Spotizen-Setup.exe
+          retention-days: 30
       - name: Publish Spotizen-Setup.exe to GitHub Releases
         shell: pwsh
         env:
@@ -85,6 +97,6 @@ jobs:
           $tag = "v2.0.0"
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "Spotizen v2.0.0" --notes "Spotizen Official Release (Android APK & Windows Setup Installer)"
+            gh release create $tag --title "Spotizen v2.0.0" --notes "Spotizen Official Android APK & Windows Setup EXE"
           }
           gh release upload $tag Spotizen-Setup.exe --clobber

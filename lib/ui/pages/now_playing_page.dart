@@ -10,11 +10,11 @@ import 'queue_sheet.dart';
 Future<void> openNowPlayingPage(BuildContext context, AppState appState) {
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
-      transitionDuration: appState.settings.animDuration,
-      reverseTransitionDuration: appState.settings.animDuration,
+      transitionDuration: const Duration(milliseconds: 260),
+      reverseTransitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (_, __, ___) => NowPlayingPage(appState: appState),
       transitionsBuilder: (_, anim, __, child) {
-        if (appState.settings.animDuration == Duration.zero) return child;
+        if (appState.settings.reducedAnimations) return child;
         return SlideTransition(
           position: Tween<Offset>(begin: const Offset(0, 0.14), end: Offset.zero)
               .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
@@ -43,6 +43,36 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     return '$m:$s';
   }
 
+  void _openSleepTimerSheet(BuildContext context) {
+    final player = widget.appState.player;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('Sleep Timer', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            ),
+            for (final mins in [0, 15, 30, 45, 60])
+              ListTile(
+                title: Text(mins == 0 ? 'Turn Off' : '$mins minutes'),
+                trailing: mins == 0 && player.sleepTimerRemaining == null
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () {
+                  player.setSleepTimer(mins == 0 ? null : Duration(minutes: mins));
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final appState = widget.appState;
@@ -66,11 +96,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         }
 
         final isFav = player.isFavorite(track.id);
+        final isDl = appState.downloads.isDownloaded(track.id);
+        final isDownloading = appState.downloads.isDownloading(track.id);
         final totalMs = player.duration.inMilliseconds > 0
             ? player.duration.inMilliseconds.toDouble()
             : 1.0;
-        final currentMs = (_draggingMs ?? player.position.inMilliseconds.toDouble())
-            .clamp(0.0, totalMs);
+        final currentMs =
+            (_draggingMs ?? player.position.inMilliseconds.toDouble()).clamp(0.0, totalMs);
         final artSize = isWide
             ? (size.height * 0.44).clamp(240.0, 380.0)
             : (size.width - 56).clamp(220.0, 340.0);
@@ -85,7 +117,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        colors.accent.withValues(alpha: 0.22),
+                        colors.accent.withValues(alpha: 0.24),
                         colors.background,
                         colors.background,
                       ],
@@ -100,7 +132,6 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                     child: Column(
                       children: [
-                        // Top Bar
                         Row(
                           children: [
                             IconButton(
@@ -135,30 +166,34 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                             ),
                             if (track.sourceName != 'local')
                               IconButton(
-                                tooltip: 'Download Song',
-                                icon: player.downloadService.isDownloading(track.id)
+                                tooltip: isDl ? 'Downloaded' : 'Download Song',
+                                icon: isDownloading
                                     ? SizedBox(
-                                        width: 18,
-                                        height: 18,
+                                        width: 20,
+                                        height: 20,
                                         child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          value: player.downloadService.progressFor(track.id),
+                                          value: appState.downloads.progressFor(track.id),
+                                          strokeWidth: 2.2,
                                           color: colors.accent,
                                         ),
                                       )
-                                    : const Icon(Icons.download_rounded),
-                                onPressed: player.downloadService.isDownloading(track.id)
+                                    : Icon(
+                                        isDl
+                                            ? Icons.download_done_rounded
+                                            : Icons.download_rounded,
+                                        color: isDl ? colors.accent : Colors.white,
+                                      ),
+                                onPressed: isDl || isDownloading
                                     ? null
                                     : () async {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(content: Text('Downloading "${track.title}"...')),
-                                        );
-                                        final p = await player.downloadTrack(track);
+                                        final saved = await appState.downloadSong(track);
                                         if (context.mounted) {
                                           ScaffoldMessenger.of(context).showSnackBar(
                                             SnackBar(
                                               content: Text(
-                                                p != null ? 'Downloaded to Local Library!' : 'Download failed',
+                                                saved != null
+                                                    ? 'Saved to Library → Downloads'
+                                                    : 'Download failed',
                                               ),
                                             ),
                                           );
@@ -173,8 +208,6 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                           ],
                         ),
                         const Spacer(),
-
-                        // Large Artwork
                         Container(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(18),
@@ -194,8 +227,6 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                           ),
                         ),
                         const Spacer(),
-
-                        // Title, Artist, Favorite
                         Row(
                           children: [
                             Expanded(
@@ -213,15 +244,17 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                   ),
                                   const SizedBox(height: 4),
                                   GestureDetector(
-                                    onTap: () {
-                                      Navigator.pop(context);
-                                      appState.openCollection(
-                                        CollectionRoute(
-                                          kind: CollectionKind.artist,
-                                          title: track.artist,
-                                        ),
-                                      );
-                                    },
+                                    onTap: track.sourceName == 'local'
+                                        ? null
+                                        : () {
+                                            Navigator.pop(context);
+                                            appState.openCollection(
+                                              CollectionRoute(
+                                                kind: CollectionKind.artist,
+                                                title: track.artist,
+                                              ),
+                                            );
+                                          },
                                     child: Text(
                                       '${track.artist} • ${track.album}',
                                       maxLines: 1,
@@ -245,7 +278,6 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                             ),
                           ],
                         ),
-
                         if (player.playbackState == SpitizenPlaybackState.error &&
                             player.errorMessage != null)
                           Padding(
@@ -258,8 +290,6 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                             ),
                           ),
                         const SizedBox(height: 12),
-
-                        // Progress Bar
                         Slider(
                           value: currentMs,
                           min: 0,
@@ -295,8 +325,6 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                           ),
                         ),
                         const SizedBox(height: 14),
-
-                        // Primary + Secondary Controls
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -368,11 +396,28 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                           ],
                         ),
                         const SizedBox(height: 12),
-
-                        // Bottom Row (Volume on Desktop + Queue)
                         Row(
                           children: [
+                            IconButton(
+                              tooltip: 'Sleep Timer',
+                              icon: Icon(
+                                Icons.bedtime_outlined,
+                                color: player.sleepTimerRemaining != null
+                                    ? colors.accent
+                                    : colors.textSecondary,
+                              ),
+                              onPressed: () => _openSleepTimerSheet(context),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                const speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+                                final idx = speeds.indexOf(player.playbackSpeed);
+                                player.setPlaybackSpeed(speeds[(idx + 1) % speeds.length]);
+                              },
+                              child: Text('${player.playbackSpeed}x'),
+                            ),
                             if (isWide) ...[
+                              const SizedBox(width: 8),
                               IconButton(
                                 icon: Icon(
                                   player.isMuted || player.volume == 0
@@ -383,11 +428,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                 onPressed: player.toggleMute,
                               ),
                               SizedBox(
-                                width: 140,
-                                child: Slider(
-                                  value: player.volume,
-                                  onChanged: player.setVolume,
-                                ),
+                                width: 120,
+                                child: Slider(value: player.volume, onChanged: player.setVolume),
                               ),
                             ],
                             const Spacer(),

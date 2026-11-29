@@ -1,5 +1,20 @@
 $ErrorActionPreference = "Stop"
 
+$cmakeFile = "windows/CMakeLists.txt"
+if (Test-Path $cmakeFile) {
+    $lines = Get-Content $cmakeFile
+    $out = @()
+    $added = $false
+    foreach ($line in $lines) {
+        $out += $line
+        if (-not $added -and $line -match '^project\(') {
+            $out += 'add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)'
+            $added = $true
+        }
+    }
+    Set-Content -Path $cmakeFile -Value $out
+}
+
 $mainCpp = "windows/runner/main.cpp"
 if (Test-Path $mainCpp) {
     $content = Get-Content $mainCpp -Raw
@@ -17,4 +32,4 @@ if (Test-Path $runnerRc) {
     Set-Content -Path $runnerRc -Value $rc -NoNewline
 }
 
-Write-Host "Applied Spitizen Windows branding."
+Write-Host "Applied Spitizen Windows branding and MSVC coroutine fix."

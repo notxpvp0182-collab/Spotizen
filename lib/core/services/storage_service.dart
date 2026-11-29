@@ -23,15 +23,19 @@ class StorageService {
 
   late final SharedPreferences _prefs;
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
-  CacheManager _artworkCacheManager = CacheManager(
-    Config(
-      'spitizen_artwork_cache',
-      stalePeriod: const Duration(days: 14),
-      maxNrOfCacheObjects: 250,
-    ),
-  );
+  CacheManager? _artworkCacheManager;
+  int _configuredCacheLimitMb = 250;
 
-  CacheManager get artworkCacheManager => _artworkCacheManager;
+  CacheManager get artworkCacheManager {
+    final maxObjects = (_configuredCacheLimitMb * 2).clamp(100, 1500);
+    return _artworkCacheManager ??= CacheManager(
+      Config(
+        'spitizen_artwork_cache',
+        stalePeriod: const Duration(days: 14),
+        maxNrOfCacheObjects: maxObjects,
+      ),
+    );
+  }
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
@@ -41,14 +45,10 @@ class StorageService {
   }
 
   void configureCacheManager(int cacheLimitMb) {
-    final maxObjects = (cacheLimitMb * 2).clamp(100, 1500);
-    _artworkCacheManager = CacheManager(
-      Config(
-        'spitizen_artwork_cache',
-        stalePeriod: const Duration(days: 14),
-        maxNrOfCacheObjects: maxObjects,
-      ),
-    );
+    if (_configuredCacheLimitMb != cacheLimitMb) {
+      _configuredCacheLimitMb = cacheLimitMb;
+      _artworkCacheManager = null;
+    }
   }
 
   void applyMemoryBudget(AppSettings settings) {
@@ -56,17 +56,14 @@ class StorageService {
       final imgCache = PaintingBinding.instance.imageCache;
       if (settings.lowMemoryMode) {
         imgCache.maximumSize = 40;
-        imgCache.maximumSizeBytes = 25 << 20; // 25 MB RAM cap
+        imgCache.maximumSizeBytes = 25 << 20;
       } else {
         imgCache.maximumSize = 120;
-        imgCache.maximumSizeBytes = 75 << 20; // 75 MB RAM cap
+        imgCache.maximumSizeBytes = 75 << 20;
       }
-    } catch (_) {
-      // Safe no-op during non-UI unit tests
-    }
+    } catch (_) {}
   }
 
-  // ---- Settings ----
   AppSettings loadSettings() {
     final raw = _prefs.getString(_kSettings);
     if (raw == null) return const AppSettings();
@@ -83,7 +80,6 @@ class StorageService {
     applyMemoryBudget(settings);
   }
 
-  // ---- Lavalink Config & OS-Encrypted Password ----
   LavalinkConfig loadLavalinkConfig() {
     final raw = _prefs.getString(_kLavalinkConfig);
     if (raw == null) return const LavalinkConfig();
@@ -121,18 +117,13 @@ class StorageService {
     await _prefs.remove(_kLavalinkConfig);
   }
 
-  // ---- Favorites ----
   List<Track> loadFavorites() => _loadTrackList(_kFavorites);
-
   Future<void> saveFavorites(List<Track> tracks) => _saveTrackList(_kFavorites, tracks);
 
-  // ---- Recently Played (bounded to maxRecentlyPlayed) ----
   List<Track> loadRecentlyPlayed() => _loadTrackList(_kRecentlyPlayed);
-
   Future<void> saveRecentlyPlayed(List<Track> tracks) =>
       _saveTrackList(_kRecentlyPlayed, tracks.take(AppConstants.maxRecentlyPlayed).toList());
 
-  // ---- Playlists ----
   List<PlaylistItem> loadPlaylists() {
     final raw = _prefs.getString(_kPlaylists);
     if (raw == null) return [];
@@ -153,9 +144,7 @@ class StorageService {
     );
   }
 
-  // ---- Recent Searches ----
   List<String> loadRecentSearches() => _prefs.getStringList(_kRecentSearches) ?? [];
-
   Future<void> saveRecentSearches(List<String> queries) async {
     await _prefs.setStringList(
       _kRecentSearches,
@@ -163,7 +152,6 @@ class StorageService {
     );
   }
 
-  // ---- Metadata & Search Cache (Never stores credentials!) ----
   HomeFeed? loadCachedHomeFeed() {
     final raw = _prefs.getString(_kHomeCache);
     if (raw == null) return null;
@@ -205,7 +193,6 @@ class StorageService {
   }
 
   Future<void> cacheSearch(String key, SearchResults results) async {
-    // Keep search disk cache bounded to 15 entries
     final searchKeys = _prefs.getKeys().where((k) => k.startsWith(_kSearchCachePrefix)).toList();
     if (searchKeys.length >= 15) {
       await _prefs.remove(searchKeys.first);
@@ -222,14 +209,13 @@ class StorageService {
   Future<int> computeCacheBytes() async {
     int total = 0;
     try {
-      if (!kIsWeb) {
+      if (!kIsWeb && (Platform.isAndroid || Platform.isWindows || Platform.isIOS)) {
         final tempDir = await getTemporaryDirectory();
-        if (await tempDir.exists()) {
-          await for (final entity in tempDir.list(recursive: true, followLinks: false)) {
+        final cacheDir = Directory('${tempDir.path}/spitizen_artwork_cache');
+        if (await cacheDir.exists()) {
+          await for (final entity in cacheDir.list(recursive: true, followLinks: false)) {
             if (entity is File) {
-              try {
-                total += await entity.length();
-              } catch (_) {}
+              total += await entity.length();
             }
           }
         }
@@ -244,10 +230,9 @@ class StorageService {
     return total;
   }
 
-  /// Clears image + metadata + search caches. Never touches credentials, playlists, or favorites.
   Future<void> clearAllCaches() async {
     try {
-      await _artworkCacheManager.emptyCache();
+      await _artworkCacheManager?.emptyCache();
     } catch (_) {}
     try {
       PaintingBinding.instance.imageCache.clear();

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:math';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -173,9 +174,10 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _bindConnectivity() {
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
     try {
-      Connectivity().checkConnectivity().then(_updateConnectivity);
-      _subs.add(Connectivity().onConnectivityChanged.listen(_updateConnectivity));
+      Connectivity().checkConnectivity().then(_updateConnectivity).catchError((_) {});
+      _subs.add(Connectivity().onConnectivityChanged.listen(_updateConnectivity, onError: (_) {}));
     } catch (_) {}
   }
 

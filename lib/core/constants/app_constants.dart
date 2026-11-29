@@ -9,6 +9,12 @@ class AppConstants {
     defaultValue: 'http://node1.nitrobd.cloud:6449',
   );
 
+  // Optional public Discord Rich Presence App ID (NOT a bot)
+  static const String discordAppId = String.fromEnvironment(
+    'SPOTIZEN_DISCORD_APP_ID',
+    defaultValue: '',
+  );
+
   static const String defaultLavalinkIdentifier = 'Node 1';
   static const String defaultLavalinkHost = 'ms1.nexiohost.in';
   static const int defaultLavalinkPort = 8024;

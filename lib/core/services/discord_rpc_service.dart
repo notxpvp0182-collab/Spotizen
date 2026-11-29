@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
+import '../constants/app_constants.dart';
 import '../models/media_models.dart';
 
 typedef _CreateFileWNative = IntPtr Function(
@@ -58,46 +59,75 @@ typedef _ReadFileDart = int Function(
 typedef _CloseHandleNative = Int32 Function(IntPtr hObject);
 typedef _CloseHandleDart = int Function(int hObject);
 
-/// Pure-Dart Windows Discord Desktop IPC client (Named Pipe \\.\pipe\discord-ipc-0..9)
+typedef _FindWindowWNative = IntPtr Function(
+  Pointer<Utf16> lpClassName,
+  Pointer<Utf16> lpWindowName,
+);
+typedef _FindWindowWDart = int Function(
+  Pointer<Utf16> lpClassName,
+  Pointer<Utf16> lpWindowName,
+);
+
+typedef _SetWindowTextWNative = Int32 Function(IntPtr hWnd, Pointer<Utf16> lpString);
+typedef _SetWindowTextWDart = int Function(int hWnd, Pointer<Utf16> lpString);
+
+/// Windows Desktop Presence Service (Zero Bot):
+/// 1) Dynamically updates Win32 Window Title so Discord & Taskbar detect live track automatically.
+/// 2) Connects directly to local Discord Desktop IPC (\\.\pipe\discord-ipc-0..9) for Listening Rich Presence.
 class DiscordRpcService {
   static const int _genericReadWrite = 0xC0000000;
   static const int _openExisting = 3;
   static const int _invalidHandle = -1;
 
-  DynamicLibrary? _kernel32;
+  bool _winLoaded = false;
   _CreateFileWDart? _createFileW;
   _WriteFileDart? _writeFile;
   _ReadFileDart? _readFile;
   _CloseHandleDart? _closeHandle;
+  _FindWindowWDart? _findWindowW;
+  _SetWindowTextWDart? _setWindowTextW;
 
   int _pipeHandle = _invalidHandle;
-  String _activeClientId = '';
   int _nonceCounter = 0;
 
   bool get isSupported => !kIsWeb && Platform.isWindows;
-  bool get isConnected => _pipeHandle != _invalidHandle;
 
-  void _loadKernel32() {
-    if (_kernel32 != null || !isSupported) return;
+  void _ensureWin32Loaded() {
+    if (_winLoaded || !isSupported) return;
+    _winLoaded = true;
     try {
-      final lib = DynamicLibrary.open('kernel32.dll');
-      _createFileW = lib.lookupFunction<_CreateFileWNative, _CreateFileWDart>('CreateFileW');
-      _writeFile = lib.lookupFunction<_WriteFileNative, _WriteFileDart>('WriteFile');
-      _readFile = lib.lookupFunction<_ReadFileNative, _ReadFileDart>('ReadFile');
-      _closeHandle = lib.lookupFunction<_CloseHandleNative, _CloseHandleDart>('CloseHandle');
-      _kernel32 = lib;
+      final k32 = DynamicLibrary.open('kernel32.dll');
+      _createFileW = k32.lookupFunction<_CreateFileWNative, _CreateFileWDart>('CreateFileW');
+      _writeFile = k32.lookupFunction<_WriteFileNative, _WriteFileDart>('WriteFile');
+      _readFile = k32.lookupFunction<_ReadFileNative, _ReadFileDart>('ReadFile');
+      _closeHandle = k32.lookupFunction<_CloseHandleNative, _CloseHandleDart>('CloseHandle');
+    } catch (_) {}
+    try {
+      final u32 = DynamicLibrary.open('user32.dll');
+      _findWindowW = u32.lookupFunction<_FindWindowWNative, _FindWindowWDart>('FindWindowW');
+      _setWindowTextW = u32.lookupFunction<_SetWindowTextWNative, _SetWindowTextWDart>('SetWindowTextW');
     } catch (_) {}
   }
 
-  bool _connect(String clientId) {
-    if (!isSupported || clientId.trim().isEmpty) return false;
-    _loadKernel32();
-    if (_createFileW == null) return false;
-
-    if (_pipeHandle != _invalidHandle && _activeClientId == clientId) {
-      return true;
+  void _updateWindowTitle(String title) {
+    if (!isSupported || _findWindowW == null || _setWindowTextW == null) return;
+    final classPtr = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16();
+    final titlePtr = title.toNativeUtf16();
+    try {
+      final hwnd = _findWindowW!(classPtr, nullptr);
+      if (hwnd != 0) {
+        _setWindowTextW!(hwnd, titlePtr);
+      }
+    } catch (_) {
+    } finally {
+      calloc.free(classPtr);
+      calloc.free(titlePtr);
     }
-    disconnect();
+  }
+
+  bool _connectIpc(String appId) {
+    if (!isSupported || appId.isEmpty || _createFileW == null) return false;
+    if (_pipeHandle != _invalidHandle) return true;
 
     for (int i = 0; i < 10; i++) {
       final pipePath = '\\\\.\\pipe\\discord-ipc-$i';
@@ -114,9 +144,7 @@ class DiscordRpcService {
         );
         if (handle != _invalidHandle && handle != 0) {
           _pipeHandle = handle;
-          _activeClientId = clientId;
-          final ok = _sendFrame(0, {'v': 1, 'client_id': clientId});
-          if (ok) {
+          if (_sendFrame(0, {'v': 1, 'client_id': appId})) {
             _drainResponse();
             return true;
           }
@@ -144,8 +172,7 @@ class DiscordRpcService {
     final writtenPtr = calloc<Uint32>();
     try {
       bufPtr.asTypedList(packet.length).setAll(0, packet);
-      final ok = _writeFile!(_pipeHandle, bufPtr, packet.length, writtenPtr, nullptr);
-      return ok != 0;
+      return _writeFile!(_pipeHandle, bufPtr, packet.length, writtenPtr, nullptr) != 0;
     } catch (_) {
       return false;
     } finally {
@@ -169,20 +196,29 @@ class DiscordRpcService {
 
   void updateListening({
     required bool enabled,
-    required String clientId,
     required Track? track,
     required bool isPlaying,
     required Duration position,
     required Duration duration,
   }) {
     if (!isSupported) return;
-    final cleanId = clientId.trim();
-    if (!enabled || cleanId.isEmpty || track == null) {
+    _ensureWin32Loaded();
+
+    if (!enabled || track == null) {
+      _updateWindowTitle(AppConstants.appName);
       clearPresence();
       return;
     }
 
-    if (!_connect(cleanId)) return;
+    // Always update native Windows titlebar/taskbar for automatic Discord & OS detection
+    _updateWindowTitle(
+      isPlaying
+          ? '${track.title} • ${track.artist} — ${AppConstants.appName}'
+          : AppConstants.appName,
+    );
+
+    final appId = AppConstants.discordAppId.trim();
+    if (appId.isEmpty || !_connectIpc(appId)) return;
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final startSec = ((nowMs - position.inMilliseconds) / 1000).floor();
@@ -195,7 +231,7 @@ class DiscordRpcService {
     final state = artistLine.length > 120 ? '${artistLine.substring(0, 117)}...' : artistLine;
 
     final activity = <String, dynamic>{
-      'type': 2, // 2 = Listening (Spotify-style Listening status)
+      'type': 2, // Listening (Spotify-style)
       'status_display_type': 1,
       'details': title.length < 2 ? '$title ' : title,
       'state': state.length < 2 ? '$state ' : state,
@@ -213,25 +249,17 @@ class DiscordRpcService {
 
     final sent = _sendFrame(1, {
       'cmd': 'SET_ACTIVITY',
-      'args': {
-        'pid': pid,
-        'activity': activity,
-      },
+      'args': {'pid': pid, 'activity': activity},
       'nonce': 'spotizen-${++_nonceCounter}',
     });
-    if (!sent) {
-      disconnect();
-    }
+    if (!sent) disconnect();
   }
 
   void clearPresence() {
     if (!isSupported || _pipeHandle == _invalidHandle) return;
     _sendFrame(1, {
       'cmd': 'SET_ACTIVITY',
-      'args': {
-        'pid': pid,
-        'activity': null,
-      },
+      'args': {'pid': pid, 'activity': null},
       'nonce': 'spotizen-clear-${++_nonceCounter}',
     });
   }
@@ -243,10 +271,10 @@ class DiscordRpcService {
       } catch (_) {}
     }
     _pipeHandle = _invalidHandle;
-    _activeClientId = '';
   }
 
   void dispose() {
+    _updateWindowTitle(AppConstants.appName);
     clearPresence();
     disconnect();
   }

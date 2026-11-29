@@ -385,6 +385,11 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           SwitchListTile(
+            title: const Text('Show on Discord', style: TextStyle(fontWeight: FontWeight.w600)),
+            value: settings.discordRpcEnabled,
+            onChanged: (v) => appState.updateSettings(settings.copyWith(discordRpcEnabled: v)),
+          ),
+          SwitchListTile(
             title: const Text('Autoplay', style: TextStyle(fontWeight: FontWeight.w600)),
             value: settings.autoplay,
             onChanged: (v) => appState.updateSettings(settings.copyWith(autoplay: v)),

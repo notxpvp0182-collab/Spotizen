@@ -66,6 +66,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setLibraryTab(int index) {
+    _libraryTabIndex = index;
+    notifyListeners();
+  }
+
   void openCollection(CollectionRoute route) {
     _activeCollection = route;
     notifyListeners();

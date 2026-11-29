@@ -34,6 +34,7 @@ Future<void> main() async {
         androidNotificationOngoing: true,
         androidStopForegroundOnPause: true,
         androidShowNotificationBadge: false,
+        androidNotificationIcon: 'drawable/ic_stat_spotizen',
         notificationColor: Color(0xFFE50914),
       ),
     );

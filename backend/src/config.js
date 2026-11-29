@@ -4,11 +4,11 @@ dotenv.config();
 
 export function loadConfig(env = process.env) {
   return {
-    port: Number(env.PORT || 8787),
+    port: Number(env.PORT || env.SERVER_PORT || 8787),
     host: env.HOST || '0.0.0.0',
     corsOrigin: env.CORS_ORIGIN || '*',
     ytDlpBin: env.YTDLP_BIN || 'yt-dlp',
-    cacheMaxItems: Number(env.CACHE_MAX_ITEMS || 300),
+    cacheMaxItems: Number(env.CACHE_MAX_ITEMS || 500),
     cacheTtlMs: Number(env.CACHE_TTL_MS || 300000),
     lavalink: {
       identifier: env.LAVALINK_IDENTIFIER || 'Node 1',

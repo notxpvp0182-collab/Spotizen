@@ -624,34 +624,50 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ];
 
-      default: // About Spotizen
+      default: // About Spotizen (No source links — clean About + Developer: Ahmed)
         return [
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
             child: Column(
               children: [
-                SpitizenLogo(size: 54, showWordmark: false, accent: colors.accent),
-                const SizedBox(height: 10),
+                SpitizenLogo(size: 62, showWordmark: false, accent: colors.accent),
+                const SizedBox(height: 12),
                 const Text(
                   'Spotizen',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -0.5),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
-                  'Version ${AppConstants.version} (${AppConstants.buildNumber})',
-                  style: TextStyle(color: colors.textSecondary, fontSize: 13),
+                  'Version ${AppConstants.version}',
+                  style: TextStyle(color: colors.accent, fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Spotizen is a modern red-and-black music streaming and offline audio player crafted for fast streaming, smooth performance, local audio playback, and custom playlists across Android and Windows.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.textSecondary, fontSize: 13.5, height: 1.45),
                 ),
               ],
             ),
           ),
-          ListTile(
-            title: const Text('Open Source Licenses', style: TextStyle(fontWeight: FontWeight.w600)),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => showLicensePage(
-              context: context,
-              applicationName: AppConstants.appName,
-              applicationVersion: AppConstants.version,
+          const Divider(height: 1),
+          const ListTile(
+            leading: Icon(Icons.code_rounded),
+            title: Text('Developer', style: TextStyle(fontWeight: FontWeight.w600)),
+            trailing: Text(
+              AppConstants.developerName,
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
             ),
+          ),
+          const ListTile(
+            leading: Icon(Icons.devices_rounded),
+            title: Text('Platforms', style: TextStyle(fontWeight: FontWeight.w600)),
+            trailing: Text('Android & Windows'),
+          ),
+          const ListTile(
+            leading: Icon(Icons.verified_rounded),
+            title: Text('Release', style: TextStyle(fontWeight: FontWeight.w600)),
+            trailing: Text('v${AppConstants.version}'),
           ),
         ];
     }

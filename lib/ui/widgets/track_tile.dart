@@ -291,6 +291,24 @@ class TrackTile extends StatelessWidget {
                       }
                     case 'playlist':
                       await showAddToPlaylistDialog(context, appState, track);
+                    case 'download':
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Downloading "${track.title}"...')),
+                        );
+                      }
+                      final saved = await player.downloadTrack(track);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              saved != null
+                                  ? 'Saved "${track.title}" to Downloads & Local Library'
+                                  : 'Download failed for "${track.title}"',
+                            ),
+                          ),
+                        );
+                      }
                     case 'favorite':
                       await player.toggleFavorite(track);
                     case 'artist':
@@ -306,6 +324,8 @@ class TrackTile extends StatelessWidget {
                   const PopupMenuItem(value: 'next', child: Text('Play Next')),
                   const PopupMenuItem(value: 'queue', child: Text('Add to Queue')),
                   const PopupMenuItem(value: 'playlist', child: Text('Add to Playlist')),
+                  if (track.sourceName != 'local')
+                    const PopupMenuItem(value: 'download', child: Text('Download Song')),
                   PopupMenuItem(
                     value: 'favorite',
                     child: Text(isFav ? 'Unfavorite' : 'Favorite'),

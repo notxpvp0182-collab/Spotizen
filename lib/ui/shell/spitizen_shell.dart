@@ -64,19 +64,49 @@ class _SpitizenShellState extends State<SpitizenShell> {
 
   Widget _buildMainView(AppState appState) {
     final collection = appState.activeCollection;
+    final Widget page;
+    final String pageKey;
     if (collection != null) {
-      return CollectionPage(appState: appState, route: collection);
+      page = CollectionPage(appState: appState, route: collection);
+      pageKey = 'col_${collection.kind}_${collection.id ?? collection.title}';
+    } else {
+      switch (appState.navIndex) {
+        case 0:
+          page = HomePage(appState: appState);
+          pageKey = 'nav_home';
+        case 1:
+          page = SearchPage(appState: appState, searchFocusNode: _searchFocusNode);
+          pageKey = 'nav_search';
+        case 2:
+          page = LibraryPage(appState: appState);
+          pageKey = 'nav_library';
+        default:
+          page = SettingsPage(appState: appState);
+          pageKey = 'nav_settings';
+      }
     }
-    switch (appState.navIndex) {
-      case 0:
-        return HomePage(appState: appState);
-      case 1:
-        return SearchPage(appState: appState, searchFocusNode: _searchFocusNode);
-      case 2:
-        return LibraryPage(appState: appState);
-      default:
-        return SettingsPage(appState: appState);
-    }
+
+    final dur = appState.settings.animDuration == Duration.zero
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
+
+    return AnimatedSwitcher(
+      duration: dur,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, anim) {
+        if (dur == Duration.zero) return child;
+        return FadeTransition(
+          opacity: anim,
+          child: SlideTransition(
+            position: Tween<Offset>(begin: const Offset(0, 0.025), end: Offset.zero)
+                .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+            child: child,
+          ),
+        );
+      },
+      child: KeyedSubtree(key: ValueKey(pageKey), child: page),
+    );
   }
 
   @override

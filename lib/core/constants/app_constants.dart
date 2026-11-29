@@ -1,7 +1,8 @@
 class AppConstants {
   static const String appName = 'Spotizen';
-  static const String version = '1.1.0';
-  static const String buildNumber = '2';
+  static const String version = '2.0.0';
+  static const String buildNumber = '3';
+  static const String developerName = 'Ahmed';
 
   static const String defaultBackendUrl = String.fromEnvironment(
     'SPITIZEN_API_URL',

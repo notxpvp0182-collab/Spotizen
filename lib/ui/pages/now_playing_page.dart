@@ -133,6 +133,38 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                 ],
                               ),
                             ),
+                            if (track.sourceName != 'local')
+                              IconButton(
+                                tooltip: 'Download Song',
+                                icon: player.downloadService.isDownloading(track.id)
+                                    ? SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          value: player.downloadService.progressFor(track.id),
+                                          color: colors.accent,
+                                        ),
+                                      )
+                                    : const Icon(Icons.download_rounded),
+                                onPressed: player.downloadService.isDownloading(track.id)
+                                    ? null
+                                    : () async {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(content: Text('Downloading "${track.title}"...')),
+                                        );
+                                        final p = await player.downloadTrack(track);
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                p != null ? 'Downloaded to Local Library!' : 'Download failed',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                              ),
                             IconButton(
                               tooltip: 'Add to Playlist',
                               icon: const Icon(Icons.playlist_add_rounded),

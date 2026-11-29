@@ -159,7 +159,7 @@ class AppSettings {
     this.darkMode = true,
     this.amoledMode = false,
     this.redAccent = RedAccentOption.spitizenRed,
-    this.animationLevel = AnimationLevel.subtle,
+    this.animationLevel = AnimationLevel.full,
     this.compactMode = false,
     this.autoplay = true,
     this.defaultShuffle = false,

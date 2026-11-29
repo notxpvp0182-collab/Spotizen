@@ -93,12 +93,24 @@ class DesktopSidebar extends StatelessWidget {
           ),
           _NavItem(
             icon: Icons.album_rounded,
-            label: 'Albums',
+            label: 'Local Music',
             selected: appState.navIndex == 2 &&
                 appState.libraryTabIndex == 3 &&
                 appState.activeCollection == null,
             colors: colors,
-            onTap: () => appState.selectNav(2, libraryTab: 3),
+            onTap: () {
+              appState.selectNav(2, libraryTab: 3);
+              appState.player.scanLocalMusic(requestPermission: false);
+            },
+          ),
+          _NavItem(
+            icon: Icons.album_rounded,
+            label: 'Albums',
+            selected: appState.navIndex == 2 &&
+                appState.libraryTabIndex == 5 &&
+                appState.activeCollection == null,
+            colors: colors,
+            onTap: () => appState.selectNav(2, libraryTab: 5),
           ),
           _NavItem(
             icon: Icons.person_rounded,

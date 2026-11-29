@@ -1,6 +1,5 @@
-import 'stream_resolver_service.dart';
-import 'dart:io';
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -10,7 +9,10 @@ import '../models/media_models.dart';
 import '../models/settings_models.dart';
 import 'api_client.dart';
 import 'audio_handler.dart';
+import 'download_service.dart';
+import 'local_music_service.dart';
 import 'storage_service.dart';
+import 'stream_resolver_service.dart';
 
 enum SpitizenPlaybackState { stopped, loading, buffering, playing, paused, error }
 
@@ -19,6 +21,8 @@ class PlayerController extends ChangeNotifier {
   final ApiClient api;
   final SpitizenAudioHandler? audioHandler;
   final StreamResolverService _streamResolver = StreamResolverService();
+  final LocalMusicService localMusicService = LocalMusicService();
+  late final DownloadService downloadService;
 
   final List<Track> _queue = [];
   int _currentIndex = -1;
@@ -34,12 +38,15 @@ class PlayerController extends ChangeNotifier {
   String _activeQualityLabel = 'Auto';
   bool _isOnMobileData = false;
   bool _crossfadeActive = false;
+  int _playRequestId = 0;
 
   List<Track> _favorites = [];
   Set<String> _favoriteIds = {};
   List<Track> _recentlyPlayed = [];
   List<PlaylistItem> _playlists = [];
   List<String> _recentSearches = [];
+  List<Track> _localTracks = [];
+  bool _isScanningLocal = false;
 
   final List<StreamSubscription<dynamic>> _subs = [];
   final Random _rng = Random();
@@ -49,12 +56,13 @@ class PlayerController extends ChangeNotifier {
     required this.api,
     this.audioHandler,
   }) {
+    downloadService = DownloadService(api: api, localMusic: localMusicService);
+    downloadService.addListener(notifyListeners);
     _hydrateLocalData();
     _bindAudioStreams();
     _bindConnectivity();
   }
 
-  // ---- Getters ----
   List<Track> get queue => List.unmodifiable(_queue);
   int get currentIndex => _currentIndex;
   Track? get currentTrack =>
@@ -81,6 +89,8 @@ class PlayerController extends ChangeNotifier {
   List<Track> get recentlyPlayed => List.unmodifiable(_recentlyPlayed);
   List<PlaylistItem> get playlists => List.unmodifiable(_playlists);
   List<String> get recentSearches => List.unmodifiable(_recentSearches);
+  List<Track> get localTracks => List.unmodifiable(_localTracks);
+  bool get isScanningLocal => _isScanningLocal;
 
   List<AlbumItem> get libraryAlbums {
     final map = <String, List<Track>>{};
@@ -127,6 +137,28 @@ class PlayerController extends ChangeNotifier {
     _recentSearches = storage.loadRecentSearches();
   }
 
+  Future<void> scanLocalMusic({bool requestPermission = false}) async {
+    if (_isScanningLocal) return;
+    _isScanningLocal = true;
+    notifyListeners();
+    try {
+      _localTracks = await localMusicService.scanLocalAudio(
+        requestPermission: requestPermission,
+      );
+    } catch (_) {}
+    _isScanningLocal = false;
+    notifyListeners();
+  }
+
+  Future<String?> downloadTrack(Track track) async {
+    final settings = storage.loadSettings();
+    final savedPath = await downloadService.downloadTrack(track, settings);
+    if (savedPath != null) {
+      await scanLocalMusic(requestPermission: false);
+    }
+    return savedPath;
+  }
+
   void _bindAudioStreams() {
     final handler = audioHandler;
     if (handler == null) return;
@@ -144,7 +176,8 @@ class PlayerController extends ChangeNotifier {
       } else if (state.processingState == ProcessingState.buffering) {
         _playbackState = SpitizenPlaybackState.buffering;
       } else if (state.processingState == ProcessingState.idle) {
-        if (_playbackState != SpitizenPlaybackState.error) {
+        if (_playbackState != SpitizenPlaybackState.error &&
+            _playbackState != SpitizenPlaybackState.loading) {
           _playbackState = SpitizenPlaybackState.stopped;
         }
       } else if (state.playing) {
@@ -217,7 +250,7 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     final settings = storage.loadSettings();
-    if (settings.autoplay && currentTrack != null) {
+    if (settings.autoplay && currentTrack != null && currentTrack!.sourceName != 'local') {
       try {
         final related = await api.search(currentTrack!.artist, type: 'songs');
         final nextSong = related.songs.firstWhere(
@@ -242,7 +275,6 @@ class PlayerController extends ChangeNotifier {
     return _currentIndex + 1 < _queue.length;
   }
 
-  // ---- Playback Controls ----
   Future<void> playTrack(
     Track track, {
     List<Track>? contextQueue,
@@ -288,41 +320,43 @@ class PlayerController extends ChangeNotifier {
     final track = currentTrack;
     if (track == null) return;
 
+    final myReqId = ++_playRequestId;
+    final handler = audioHandler;
+
+    // Immediately stop previous track so old song NEVER keeps playing while new track loads!
     _errorMessage = null;
     _playbackState = SpitizenPlaybackState.loading;
     _position = Duration.zero;
     _bufferedPosition = Duration.zero;
     _duration = track.duration;
-
-    final settings = storage.loadSettings();
-    _activeQualityLabel = settings.dataSaverEnabled
-        ? 'Data Saver'
-        : settings.audioQuality.label;
-
     _recordRecentlyPlayed(track);
     notifyListeners();
 
-    final handler = audioHandler;
+    if (handler != null) {
+      await handler.stopCurrentImmediate();
+    }
+    if (myReqId != _playRequestId) return;
+
     if (handler == null) {
       _playbackState = SpitizenPlaybackState.error;
-      _errorMessage = 'Audio service unavailable on this device';
+      _errorMessage = 'Audio engine unavailable';
       notifyListeners();
       return;
     }
 
+    final settings = storage.loadSettings();
     try {
-      final backendUri = api.buildStreamUri(track, settings);
-      final backendHeaders = await api.buildStreamHeaders();
       final candidates = await _streamResolver.resolveCandidates(
         track: track,
         settings: settings,
-        backendStreamUri: backendUri,
-        backendHeaders: backendHeaders,
+        api: api,
       );
+      if (myReqId != _playRequestId) return;
 
       Object? lastErr;
       bool played = false;
       for (final candidate in candidates) {
+        if (myReqId != _playRequestId) return;
         try {
           _activeQualityLabel = candidate.qualityLabel;
           _crossfadeActive = true;
@@ -330,11 +364,9 @@ class PlayerController extends ChangeNotifier {
             track: track,
             streamUri: candidate.uri,
             headers: candidate.headers,
+            isLocalFile: candidate.isLocalFile,
           );
-          if (settings.crossfadeSeconds > 0) {
-            await handler.player.setVolume(volume * 0.2);
-            await Future<void>.delayed(const Duration(milliseconds: 200));
-          }
+          if (myReqId != _playRequestId) return;
           await handler.player.setVolume(volume);
           _crossfadeActive = false;
           played = true;
@@ -345,9 +377,19 @@ class PlayerController extends ChangeNotifier {
         }
       }
       if (!played) {
-        throw lastErr ?? Exception('Unable to load audio stream');
+        throw lastErr ?? Exception('Track stream unavailable');
       }
-    } catch (e) {
+
+      // Prefetch upcoming tracks in background on Backend v2.0 so next song starts in <1s
+      if (_currentIndex + 1 < _queue.length) {
+        final upcoming = _queue.sublist(
+          _currentIndex + 1,
+          min(_queue.length, _currentIndex + 4),
+        );
+        api.prefetchTracks(upcoming).ignore();
+      }
+    } catch (_) {
+      if (myReqId != _playRequestId) return;
       _crossfadeActive = false;
       _playbackState = SpitizenPlaybackState.error;
       _errorMessage = 'Unable to play track right now. Tap to retry.';
@@ -384,6 +426,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _playRequestId++;
     try {
       await audioHandler?.stop();
     } catch (_) {}
@@ -425,9 +468,8 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> seek(Duration pos) async {
-    final clamped = Duration(
-      milliseconds: pos.inMilliseconds.clamp(0, duration.inMilliseconds > 0 ? duration.inMilliseconds : pos.inMilliseconds),
-    );
+    final maxMs = duration.inMilliseconds > 0 ? duration.inMilliseconds : pos.inMilliseconds;
+    final clamped = Duration(milliseconds: pos.inMilliseconds.clamp(0, maxMs));
     _position = clamped;
     notifyListeners();
     try {
@@ -458,7 +500,8 @@ class PlayerController extends ChangeNotifier {
   }
 
   void cycleRepeatMode() {
-    _repeatMode = SpitizenRepeatMode.values[(_repeatMode.index + 1) % SpitizenRepeatMode.values.length];
+    _repeatMode =
+        SpitizenRepeatMode.values[(_repeatMode.index + 1) % SpitizenRepeatMode.values.length];
     notifyListeners();
   }
 
@@ -468,7 +511,6 @@ class PlayerController extends ChangeNotifier {
     );
   }
 
-  // ---- Queue Management ----
   void addToQueue(Track track) {
     _queue.add(track);
     notifyListeners();
@@ -543,7 +585,6 @@ class PlayerController extends ChangeNotifier {
     return createPlaylist(trimmed, initialTracks: List<Track>.from(_queue));
   }
 
-  // ---- Favorites ----
   bool isFavorite(String trackId) => _favoriteIds.contains(trackId);
 
   Future<void> toggleFavorite(Track track) async {
@@ -558,7 +599,6 @@ class PlayerController extends ChangeNotifier {
     await storage.saveFavorites(_favorites);
   }
 
-  // ---- Recently Played (bounded <= 50) ----
   void _recordRecentlyPlayed(Track track) {
     _recentlyPlayed.removeWhere((t) => t.id == track.id);
     _recentlyPlayed.insert(0, track);
@@ -568,7 +608,6 @@ class PlayerController extends ChangeNotifier {
     storage.saveRecentlyPlayed(_recentlyPlayed);
   }
 
-  // ---- Recent Searches ----
   void addRecentSearch(String query) {
     final clean = query.trim();
     if (clean.isEmpty) return;
@@ -587,7 +626,6 @@ class PlayerController extends ChangeNotifier {
     storage.saveRecentSearches(_recentSearches);
   }
 
-  // ---- Playlists CRUD (Persisted Locally, No Account Needed) ----
   Future<PlaylistItem> createPlaylist(
     String name, {
     String description = '',
@@ -668,6 +706,8 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    downloadService.removeListener(notifyListeners);
+    _streamResolver.dispose();
     for (final s in _subs) {
       s.cancel();
     }

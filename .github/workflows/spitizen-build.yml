@@ -1,4 +1,4 @@
-name: Build Spitizen (Android APK + Windows EXE)
+name: Build Spotizen (Android APK + Windows Setup EXE)
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-android:
-    name: Android APK Build
+    name: Spotizen Android APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +22,7 @@ jobs:
         with:
           channel: "stable"
           cache: true
-      - name: Generate Android runner & apply Spitizen config
+      - name: Generate Android runner & apply Spotizen config
         run: |
           flutter create --platforms=android --org com.spitizen --project-name spitizen .
           rm -f test/widget_test.dart
@@ -32,25 +32,20 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test test/spitizen_test.dart
-      - name: Build Android Release APK
+      - name: Build Spotizen Android APK
         run: |
           flutter build apk --release --dart-define="SPITIZEN_API_URL=http://node1.nitrobd.cloud:6449"
-          cp build/app/outputs/flutter-apk/app-release.apk Spitizen-Android.apk
-      - name: Upload Android APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Spitizen-Android-APK
-          path: Spitizen-Android.apk
-          retention-days: 30
-      - name: Publish Android APK to GitHub Releases
+          cp build/app/outputs/flutter-apk/app-release.apk Spotizen-Android.apk
+      - name: Publish Spotizen-Android.apk to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view v1.0.0 >/dev/null 2>&1 || gh release create v1.0.0 --title "Spitizen v1.0.0" --notes "Spitizen Official Android APK & Windows x64 Release" || true
-          gh release upload v1.0.0 Spitizen-Android.apk --clobber
+          TAG="v2.0.0"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Spotizen v2.0.0" --notes "Spotizen Official Release (Android APK & Windows Setup Installer)" || true
+          gh release upload "$TAG" Spotizen-Android.apk --clobber
 
   build-windows:
-    name: Windows EXE Build
+    name: Spotizen Windows Setup EXE
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +54,7 @@ jobs:
         with:
           channel: "stable"
           cache: true
-      - name: Generate Windows runner & apply Spitizen branding
+      - name: Generate Windows runner & apply Spotizen branding
         shell: pwsh
         run: |
           flutter create --platforms=windows --org com.spitizen --project-name spitizen .
@@ -70,24 +65,26 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test test/spitizen_test.dart
-      - name: Build Windows Release EXE
+      - name: Build Windows Release & Compile Single Spotizen-Setup.exe Installer
         shell: pwsh
         run: |
           flutter build windows --release --dart-define="SPITIZEN_API_URL=http://node1.nitrobd.cloud:6449"
-          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "Spitizen-Windows-x64.zip" -Force
-      - name: Upload Windows Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Spitizen-Windows-x64
-          path: Spitizen-Windows-x64.zip
-          retention-days: 30
-      - name: Publish Windows EXE to GitHub Releases
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc windows\overrides\spotizen_installer.iss
+          if (-not (Test-Path "Spotizen-Setup.exe")) {
+            throw "Spotizen-Setup.exe was not generated!"
+          }
+      - name: Publish Spotizen-Setup.exe to GitHub Releases
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view v1.0.0 *> $null
+          $tag = "v2.0.0"
+          gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create v1.0.0 --title "Spitizen v1.0.0" --notes "Spitizen Official Android APK & Windows x64 Release"
+            gh release create $tag --title "Spotizen v2.0.0" --notes "Spotizen Official Release (Android APK & Windows Setup Installer)"
           }
-          gh release upload v1.0.0 Spitizen-Windows-x64.zip --clobber
+          gh release upload $tag Spotizen-Setup.exe --clobber

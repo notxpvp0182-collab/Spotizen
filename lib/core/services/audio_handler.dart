@@ -19,10 +19,19 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
 
   SpitizenAudioHandler() {
     _initSession();
-    _subs.add(_player.playbackEventStream.listen(_broadcastState));
+    _subs.add(_player.playbackEventStream.listen((_) => _broadcastState()));
+    _subs.add(_player.playingStream.listen((_) => _broadcastState()));
     _subs.add(_player.processingStateStream.listen((state) {
+      _broadcastState();
       if (state == ProcessingState.completed) {
         onTrackCompleted?.call();
+      }
+    }));
+    // Update MediaItem duration as soon as ExoPlayer reads real length so Lock Screen seekbar works!
+    _subs.add(_player.durationStream.listen((dur) {
+      final current = mediaItem.value;
+      if (dur != null && dur > Duration.zero && current != null && current.duration != dur) {
+        mediaItem.add(current.copyWith(duration: dur));
       }
     }));
   }
@@ -33,9 +42,7 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
     try {
       final session = await AudioSession.instance;
       await session.configure(const AudioSessionConfiguration.music());
-      _subs.add(session.becomingNoisyEventStream.listen((_) {
-        pause();
-      }));
+      _subs.add(session.becomingNoisyEventStream.listen((_) => pause()));
       _subs.add(session.interruptionEventStream.listen((event) {
         if (event.begin) {
           switch (event.type) {
@@ -56,20 +63,25 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
           }
         }
       }));
-    } catch (_) {
-      // Safe degradation on desktop / test environments
-    }
+    } catch (_) {}
   }
 
   void updateNotificationConfig({required bool showMediaControls}) {
     _mediaControlsEnabled = showMediaControls;
-    _broadcastState(_player.playbackEvent);
+    _broadcastState();
+  }
+
+  Future<void> stopCurrentImmediate() async {
+    try {
+      await _player.stop();
+    } catch (_) {}
   }
 
   Future<void> loadAndPlay({
     required Track track,
     required Uri streamUri,
     required Map<String, String> headers,
+    bool isLocalFile = false,
   }) async {
     mediaItem.add(
       MediaItem(
@@ -83,26 +95,41 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
             : null,
       ),
     );
-    await _player.setAudioSource(
-      AudioSource.uri(streamUri, headers: headers),
-    );
+    _broadcastState();
+
+    final source = isLocalFile
+        ? AudioSource.file(streamUri.toFilePath())
+        : AudioSource.uri(streamUri, headers: headers);
+
+    await _player.setAudioSource(source);
     await _player.play();
+    _broadcastState();
   }
 
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() async {
+    await _player.play();
+    _broadcastState();
+  }
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() async {
+    await _player.pause();
+    _broadcastState();
+  }
 
   @override
   Future<void> stop() async {
     await _player.stop();
+    _broadcastState();
     await super.stop();
   }
 
   @override
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> seek(Duration position) async {
+    await _player.seek(position);
+    _broadcastState();
+  }
 
   @override
   Future<void> skipToNext() async => onSkipNext?.call();
@@ -110,7 +137,7 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> skipToPrevious() async => onSkipPrevious?.call();
 
-  void _broadcastState(PlaybackEvent event) {
+  void _broadcastState() {
     final playing = _player.playing;
     final controls = _mediaControlsEnabled
         ? <MediaControl>[
@@ -127,13 +154,17 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
         controls: controls,
         systemActions: _mediaControlsEnabled
             ? const {
+                MediaAction.play,
+                MediaAction.pause,
+                MediaAction.playPause,
+                MediaAction.stop,
                 MediaAction.seek,
                 MediaAction.seekForward,
                 MediaAction.seekBackward,
                 MediaAction.skipToNext,
                 MediaAction.skipToPrevious,
               }
-            : const {MediaAction.playPause},
+            : const {MediaAction.play, MediaAction.pause, MediaAction.playPause},
         androidCompactActionIndices: _mediaControlsEnabled ? const [0, 1, 2] : const [0],
         processingState: const {
           ProcessingState.idle: AudioProcessingState.idle,
@@ -146,7 +177,7 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
         updatePosition: _player.position,
         bufferedPosition: _player.bufferedPosition,
         speed: _player.speed,
-        queueIndex: event.currentIndex,
+        queueIndex: _player.currentIndex ?? 0,
       ),
     );
   }

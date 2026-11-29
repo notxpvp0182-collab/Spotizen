@@ -1,9 +1,10 @@
 import express from 'express';
 import { LRUCache } from 'lru-cache';
+import { logError } from './logger.js';
 
 const HOME_SEED_QUERIES = [
   { key: 'popular', query: 'top hits global music' },
-  { key: 'recommended', query: 'indie electronic chill hits' }
+  { key: 'recommended', query: 'hindi bangla chill pop hits' }
 ];
 
 export function createApiRouter({ lavalinkClient, streamResolver, config }) {
@@ -12,6 +13,14 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
     max: config.cacheMaxItems,
     ttl: config.cacheTtlMs
   });
+  const inFlightRequests = new Map();
+
+  async function singleFlight(key, fn) {
+    if (inFlightRequests.has(key)) return inFlightRequests.get(key);
+    const p = fn().finally(() => inFlightRequests.delete(key));
+    inFlightRequests.set(key, p);
+    return p;
+  }
 
   function resolveNodeFromRequest(req) {
     const customUri = req.header('x-spitizen-lavalink-uri');
@@ -36,8 +45,11 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
   router.get('/health', async (_req, res) => {
     const health = await lavalinkClient.checkHealth(config.lavalink);
     res.json({
-      service: 'Spitizen Backend',
-      version: '1.0.0',
+      service: 'Spotizen Backend',
+      version: '2.0.0',
+      uptimeSeconds: Math.round(process.uptime()),
+      innertubeReady: streamResolver.innertubeReady,
+      cachedStreams: streamResolver.urlCache.size,
       node: {
         identifier: config.lavalink.identifier,
         location: config.lavalink.location,
@@ -84,30 +96,30 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
     }
 
     try {
-      const [popRes, recRes] = await Promise.all([
-        lavalinkClient.search(HOME_SEED_QUERIES[0].query, { limit, node }),
-        lavalinkClient.search(HOME_SEED_QUERIES[1].query, { limit, node })
-      ]);
-
-      const payload = {
-        quickPicks: [...popRes.songs.slice(0, 3), ...recRes.songs.slice(0, 3)],
-        recommended: recRes.songs.slice(0, limit),
-        popular: popRes.songs.slice(0, limit),
-        albums: [...popRes.albums, ...recRes.albums].slice(0, limit),
-        artists: [...popRes.artists, ...recRes.artists].slice(0, limit),
-        playlists: [...popRes.playlists, ...recRes.playlists].slice(0, 8),
-        fromCache: false
-      };
-
-      if (!isCustom && payload.popular.length > 0) {
-        cache.set(cacheKey, payload);
-      }
+      const payload = await singleFlight(isCustom ? `custom-home-${Date.now()}` : cacheKey, async () => {
+        const [popRes, recRes] = await Promise.all([
+          lavalinkClient.search(HOME_SEED_QUERIES[0].query, { limit, node }),
+          lavalinkClient.search(HOME_SEED_QUERIES[1].query, { limit, node })
+        ]);
+        const built = {
+          quickPicks: [...popRes.songs.slice(0, 3), ...recRes.songs.slice(0, 3)],
+          recommended: recRes.songs.slice(0, limit),
+          popular: popRes.songs.slice(0, limit),
+          albums: [...popRes.albums, ...recRes.albums].slice(0, limit),
+          artists: [...popRes.artists, ...recRes.artists].slice(0, limit),
+          playlists: [...popRes.playlists, ...recRes.playlists].slice(0, 8),
+          fromCache: false
+        };
+        if (!isCustom && built.popular.length > 0) {
+          cache.set(cacheKey, built);
+          streamResolver.prefetchTracks(built.quickPicks, node);
+        }
+        return built;
+      });
       return res.json(payload);
     } catch (err) {
-      return res.status(502).json({
-        error: 'Unable to load home feed from Lavalink',
-        details: err?.message || 'Unknown error'
-      });
+      logError('GET /api/home', err);
+      return res.status(502).json({ error: 'Unable to load home feed', details: err?.message });
     }
   });
 
@@ -116,10 +128,7 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
     const type = String(req.query.type || 'all');
     const limit = Math.min(30, Math.max(1, Number(req.query.limit || 20)));
     const offset = Math.max(0, Number(req.query.offset || 0));
-
-    if (!q) {
-      return res.json({ songs: [], artists: [], albums: [], playlists: [] });
-    }
+    if (!q) return res.json({ songs: [], artists: [], albums: [], playlists: [] });
 
     const node = resolveNodeFromRequest(req);
     const isCustom = node !== config.lavalink;
@@ -130,21 +139,21 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
     }
 
     try {
-      const results = await lavalinkClient.search(q, { type, limit, offset, node });
-      if (!isCustom) cache.set(cacheKey, results);
+      const results = await singleFlight(isCustom ? `custom-s-${Date.now()}` : cacheKey, async () => {
+        const data = await lavalinkClient.search(q, { type, limit, offset, node });
+        if (!isCustom) cache.set(cacheKey, data);
+        return data;
+      });
       return res.json(results);
     } catch (err) {
-      return res.status(502).json({
-        error: 'Lavalink search failed',
-        details: err?.message || 'Unknown error'
-      });
+      logError('GET /api/search', err, { q, type });
+      return res.status(502).json({ error: 'Search failed', details: err?.message });
     }
   });
 
   router.get('/artist/:name', async (req, res) => {
     const name = decodeURIComponent(req.params.name || '').trim();
     if (!name) return res.status(400).json({ error: 'Artist name required' });
-
     const node = resolveNodeFromRequest(req);
     const isCustom = node !== config.lavalink;
     const cacheKey = `artist:${name.toLowerCase()}`;
@@ -162,6 +171,7 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
       if (!isCustom) cache.set(cacheKey, payload);
       return res.json(payload);
     } catch (err) {
+      logError('GET /api/artist', err, { name });
       return res.status(502).json({ error: err?.message || 'Failed to load artist' });
     }
   });
@@ -184,26 +194,89 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
         tracks: results.songs
       });
     } catch (err) {
+      logError('GET /api/album', err, { id, title });
       return res.status(502).json({ error: err?.message || 'Failed to load album' });
     }
   });
 
-  router.get('/stream/:id', async (req, res) => {
+  router.post('/prefetch', (req, res) => {
+    const tracks = Array.isArray(req.body?.tracks) ? req.body.tracks : [];
+    const node = resolveNodeFromRequest(req);
+    streamResolver.prefetchTracks(tracks, node);
+    res.json({ queued: Math.min(tracks.length, 4) });
+  });
+
+  router.get('/resolve/:id', async (req, res) => {
     const id = decodeURIComponent(req.params.id || '').trim();
     const uri = req.query.uri ? String(req.query.uri) : undefined;
+    const title = req.query.title ? String(req.query.title) : '';
+    const artist = req.query.artist ? String(req.query.artist) : '';
     const quality = ['auto', 'high', 'saver'].includes(String(req.query.quality))
       ? String(req.query.quality)
       : 'auto';
     const node = resolveNodeFromRequest(req);
 
     try {
-      await streamResolver.pipeStream(req, res, { id, uri, quality, node });
+      const resolved = await streamResolver.resolveUpstream({ id, uri, title, artist, quality, node });
+      res.json({
+        url: resolved.url,
+        qualityLabel: resolved.qualityLabel,
+        sourceName: resolved.sourceName,
+        mimeType: resolved.mimeType || 'audio/mp4'
+      });
     } catch (err) {
+      logError('GET /api/resolve', err, { id, title });
+      res.status(502).json({ error: 'Stream could not be resolved', details: err?.message });
+    }
+  });
+
+  router.get('/stream/:id', async (req, res) => {
+    const id = decodeURIComponent(req.params.id || '').trim();
+    const uri = req.query.uri ? String(req.query.uri) : undefined;
+    const title = req.query.title ? String(req.query.title) : '';
+    const artist = req.query.artist ? String(req.query.artist) : '';
+    const quality = ['auto', 'high', 'saver'].includes(String(req.query.quality))
+      ? String(req.query.quality)
+      : 'auto';
+    const node = resolveNodeFromRequest(req);
+
+    try {
+      await streamResolver.pipeStream(req, res, { id, uri, title, artist, quality, node, asDownload: false });
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        logError('GET /api/stream', err, { id, title });
+      }
       if (!res.headersSent) {
-        res.status(502).json({
-          error: 'Audio stream could not be resolved',
-          details: err?.message || 'Unknown stream error'
-        });
+        res.status(502).json({ error: 'Audio stream unavailable', details: err?.message });
+      }
+    }
+  });
+
+  router.get('/download/:id', async (req, res) => {
+    const id = decodeURIComponent(req.params.id || '').trim();
+    const uri = req.query.uri ? String(req.query.uri) : undefined;
+    const title = req.query.title ? String(req.query.title) : id;
+    const artist = req.query.artist ? String(req.query.artist) : '';
+    const quality = ['auto', 'high', 'saver'].includes(String(req.query.quality))
+      ? String(req.query.quality)
+      : 'high';
+    const node = resolveNodeFromRequest(req);
+
+    try {
+      await streamResolver.pipeStream(req, res, {
+        id,
+        uri,
+        title,
+        artist,
+        quality,
+        node,
+        asDownload: true,
+        filename: artist ? `${title} - ${artist}` : title
+      });
+    } catch (err) {
+      logError('GET /api/download', err, { id, title });
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Download failed', details: err?.message });
       }
     }
   });

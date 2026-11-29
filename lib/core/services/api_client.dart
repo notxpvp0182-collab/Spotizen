@@ -22,7 +22,7 @@ class ApiClient {
   Future<Map<String, String>> _buildHeaders(LavalinkConfig cfg) async {
     final headers = <String, String>{
       'Accept': 'application/json',
-      'User-Agent': 'Spitizen/1.0.0',
+      'User-Agent': 'Spotizen/2.0.0',
     };
     if (cfg.mode == LavalinkConfigMode.customUri && cfg.customUri.trim().isNotEmpty) {
       headers['x-spitizen-lavalink-uri'] = cfg.customUri.trim();
@@ -61,7 +61,7 @@ class ApiClient {
     final uri = Uri.parse('${_baseUrl(cfg)}/api/home?limit=$limit');
     final headers = await _buildHeaders(cfg);
 
-    final res = await _http.get(uri, headers: headers).timeout(const Duration(seconds: 10));
+    final res = await _http.get(uri, headers: headers).timeout(const Duration(seconds: 9));
     if (res.statusCode != 200) {
       throw Exception('Backend returned HTTP ${res.statusCode}');
     }
@@ -100,7 +100,7 @@ class ApiClient {
     );
     final headers = await _buildHeaders(cfg);
 
-    final res = await _http.get(uri, headers: headers).timeout(const Duration(seconds: 10));
+    final res = await _http.get(uri, headers: headers).timeout(const Duration(seconds: 9));
     if (res.statusCode != 200) {
       throw Exception('Search failed (HTTP ${res.statusCode})');
     }
@@ -116,10 +116,8 @@ class ApiClient {
     final cfg = storage.loadLavalinkConfig();
     final uri = Uri.parse('${_baseUrl(cfg)}/api/artist/${Uri.encodeComponent(name)}');
     final headers = await _buildHeaders(cfg);
-    final res = await _http.get(uri, headers: headers).timeout(const Duration(seconds: 10));
-    if (res.statusCode != 200) {
-      throw Exception('Unable to load artist (HTTP ${res.statusCode})');
-    }
+    final res = await _http.get(uri, headers: headers).timeout(const Duration(seconds: 9));
+    if (res.statusCode != 200) throw Exception('Unable to load artist');
     return ArtistItem.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
@@ -131,11 +129,51 @@ class ApiClient {
     final uri = Uri.parse('${_baseUrl(cfg)}/api/album/${Uri.encodeComponent(id)}')
         .replace(queryParameters: params.isEmpty ? null : params);
     final headers = await _buildHeaders(cfg);
-    final res = await _http.get(uri, headers: headers).timeout(const Duration(seconds: 10));
-    if (res.statusCode != 200) {
-      throw Exception('Unable to load album (HTTP ${res.statusCode})');
-    }
+    final res = await _http.get(uri, headers: headers).timeout(const Duration(seconds: 9));
+    if (res.statusCode != 200) throw Exception('Unable to load album');
     return AlbumItem.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<void> prefetchTracks(List<Track> tracks) async {
+    if (tracks.isEmpty) return;
+    try {
+      final cfg = storage.loadLavalinkConfig();
+      final headers = await _buildHeaders(cfg);
+      headers['Content-Type'] = 'application/json';
+      final body = jsonEncode({
+        'tracks': tracks
+            .where((t) => t.sourceName != 'local')
+            .take(4)
+            .map((t) => {'id': t.id, 'uri': t.uri, 'title': t.title, 'artist': t.artist})
+            .toList(),
+      });
+      await _http
+          .post(Uri.parse('${_baseUrl(cfg)}/api/prefetch'), headers: headers, body: body)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>?> resolveViaBackend(Track track, AppSettings settings) async {
+    try {
+      final cfg = storage.loadLavalinkConfig();
+      final quality = settings.dataSaverEnabled
+          ? AudioQualityMode.dataSaver.apiValue
+          : settings.audioQuality.apiValue;
+      final params = <String, String>{
+        'quality': quality,
+        'title': track.title,
+        'artist': track.artist,
+      };
+      if (track.uri != null && track.uri!.isNotEmpty) params['uri'] = track.uri!;
+      final uri = Uri.parse('${_baseUrl(cfg)}/api/resolve/${Uri.encodeComponent(track.id)}')
+          .replace(queryParameters: params);
+      final headers = await _buildHeaders(cfg);
+      final res = await _http.get(uri, headers: headers).timeout(const Duration(milliseconds: 4500));
+      if (res.statusCode == 200) {
+        return jsonDecode(res.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return null;
   }
 
   Future<LavalinkHealthResult> testLavalink({
@@ -148,7 +186,6 @@ class ApiClient {
           ? passwordOverride
           : await storage.readCustomLavalinkPassword();
 
-      // Primary path: test via Spitizen Backend
       final payload = <String, dynamic>{};
       if (config.mode == LavalinkConfigMode.customUri) {
         payload['uri'] = config.customUri.trim();
@@ -162,17 +199,12 @@ class ApiClient {
 
       final uri = Uri.parse('${_baseUrl(config)}/api/lavalink/test');
       final res = await _http
-          .post(
-            uri,
-            headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode(payload),
-          )
-          .timeout(const Duration(seconds: 8));
+          .post(uri, headers: const {'Content-Type': 'application/json'}, body: jsonEncode(payload))
+          .timeout(const Duration(seconds: 7));
       stopwatch.stop();
 
       final body = jsonDecode(res.body) as Map<String, dynamic>;
-      final statusStr = (body['status'] ?? 'failed').toString();
-      final connected = statusStr == 'connected' && res.statusCode == 200;
+      final connected = (body['status'] ?? '') == 'connected' && res.statusCode == 200;
 
       return LavalinkHealthResult(
         status: connected ? LavalinkConnectionStatus.connected : LavalinkConnectionStatus.failed,
@@ -181,58 +213,10 @@ class ApiClient {
         message: (body['message'] ?? (connected ? 'Connected' : 'Connection failed')).toString(),
         sources: (body['sources'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
       );
-    } catch (e) {
-      // If custom mode is selected and backend isn't reachable, test custom Lavalink node directly
-      if (config.mode != LavalinkConfigMode.backendDefault) {
-        return _testDirectCustomLavalink(config, passwordOverride);
-      }
-      return LavalinkHealthResult(
+    } catch (_) {
+      return const LavalinkHealthResult(
         status: LavalinkConnectionStatus.failed,
-        message: 'Backend unreachable: ${e.toString().split('\n').first}',
-      );
-    }
-  }
-
-  Future<LavalinkHealthResult> _testDirectCustomLavalink(
-    LavalinkConfig config,
-    String? passwordOverride,
-  ) async {
-    final sw = Stopwatch()..start();
-    try {
-      final pwd = (passwordOverride != null && passwordOverride.isNotEmpty)
-          ? passwordOverride
-          : (await storage.readCustomLavalinkPassword() ?? '');
-      final base = config.mode == LavalinkConfigMode.customUri
-          ? config.customUri.trim().replaceAll(RegExp(r'/+$'), '')
-          : '${config.customSecure ? 'https' : 'http'}://${config.customHost.trim()}:${config.customPort}';
-      final res = await _http.get(
-        Uri.parse('$base/v4/info'),
-        headers: {'Authorization': pwd, 'Client-Name': 'Spitizen/1.0.0'},
-      ).timeout(const Duration(seconds: 6));
-      sw.stop();
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
-        return LavalinkHealthResult(
-          status: LavalinkConnectionStatus.connected,
-          latencyMs: sw.elapsedMilliseconds,
-          version: (data['version'] is Map)
-              ? data['version']['semver']?.toString()
-              : data['version']?.toString(),
-          message: 'Direct Lavalink connected (Configure Backend URL for full audio streaming)',
-          sources: (data['sourceManagers'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
-        );
-      }
-      return LavalinkHealthResult(
-        status: LavalinkConnectionStatus.failed,
-        latencyMs: sw.elapsedMilliseconds,
-        message: res.statusCode == 401 || res.statusCode == 403
-            ? 'Authentication rejected by Lavalink'
-            : 'Lavalink returned HTTP ${res.statusCode}',
-      );
-    } catch (e) {
-      return LavalinkHealthResult(
-        status: LavalinkConnectionStatus.failed,
-        message: 'Connection failed: ${e.toString().split('\n').first}',
+        message: 'Connection failed',
       );
     }
   }
@@ -242,22 +226,32 @@ class ApiClient {
     final quality = settings.dataSaverEnabled
         ? AudioQualityMode.dataSaver.apiValue
         : settings.audioQuality.apiValue;
-    final params = <String, String>{'quality': quality};
-    if (track.uri != null && track.uri!.isNotEmpty) {
-      params['uri'] = track.uri!;
-    }
+    final params = <String, String>{
+      'quality': quality,
+      'title': track.title,
+      'artist': track.artist,
+    };
+    if (track.uri != null && track.uri!.isNotEmpty) params['uri'] = track.uri!;
     return Uri.parse('${_baseUrl(cfg)}/api/stream/${Uri.encodeComponent(track.id)}')
         .replace(queryParameters: params);
   }
 
-  Future<Map<String, String>> buildStreamHeaders() async {
-    return _buildHeaders(storage.loadLavalinkConfig());
+  Uri buildDownloadUri(Track track, AppSettings settings) {
+    final cfg = storage.loadLavalinkConfig();
+    final params = <String, String>{
+      'quality': settings.dataSaverEnabled ? 'saver' : 'high',
+      'title': track.title,
+      'artist': track.artist,
+    };
+    if (track.uri != null && track.uri!.isNotEmpty) params['uri'] = track.uri!;
+    return Uri.parse('${_baseUrl(cfg)}/api/download/${Uri.encodeComponent(track.id)}')
+        .replace(queryParameters: params);
   }
 
+  Future<Map<String, String>> buildStreamHeaders() => _buildHeaders(storage.loadLavalinkConfig());
+
   void _putSearchCache(String key, SearchResults value) {
-    if (_searchMemCache.length >= 25) {
-      _searchMemCache.remove(_searchMemCache.keys.first);
-    }
+    if (_searchMemCache.length >= 25) _searchMemCache.remove(_searchMemCache.keys.first);
     _searchMemCache[key] = value;
   }
 
@@ -266,7 +260,5 @@ class ApiClient {
     _searchMemCache.clear();
   }
 
-  void dispose() {
-    _http.close();
-  }
+  void dispose() => _http.close();
 }

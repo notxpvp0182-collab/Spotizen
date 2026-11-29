@@ -545,7 +545,6 @@ class PlayerController extends ChangeNotifier {
     final settings = storage.loadSettings();
     _discordRpc.updateListening(
       enabled: settings.discordRpcEnabled,
-      clientId: settings.discordClientId,
       track: currentTrack,
       isPlaying: isPlaying,
       position: _position,

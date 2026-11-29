@@ -1,0 +1,18 @@
+{
+  "name": "Spitizen API Contract",
+  "version": "1.0.0",
+  "endpoints": {
+    "health": "GET /api/health",
+    "home": "GET /api/home?limit=12",
+    "search": "GET /api/search?q=&type=all|songs|artists|albums|playlists&limit=20&offset=0",
+    "artist": "GET /api/artist/:name",
+    "album": "GET /api/album/:id?title=&artist=",
+    "stream": "GET /api/stream/:id?uri=&quality=auto|high|saver",
+    "lavalinkTest": "POST /api/lavalink/test"
+  },
+  "security": {
+    "lavalinkPasswordInClient": false,
+    "lavalinkPasswordInResponses": false,
+    "lavalinkPasswordInLogs": false
+  }
+}

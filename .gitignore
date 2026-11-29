@@ -1,0 +1,44 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+key.properties
+android/key.properties
+android/app/upload-keystore.jks
+
+# Node / Backend
+backend/node_modules/
+backend/*.log
+npm-debug.log*
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+
+# Generated platform build artifacts
+android/.gradle/
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+windows/flutter/ephemeral/
+
+# OS files
+.DS_Store
+Thumbs.db

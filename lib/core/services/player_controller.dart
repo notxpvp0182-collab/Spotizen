@@ -1,0 +1,651 @@
+import 'dart:async';
+import 'dart:math';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:just_audio/just_audio.dart';
+import '../constants/app_constants.dart';
+import '../models/media_models.dart';
+import '../models/settings_models.dart';
+import 'api_client.dart';
+import 'audio_handler.dart';
+import 'storage_service.dart';
+
+enum SpitizenPlaybackState { stopped, loading, buffering, playing, paused, error }
+
+class PlayerController extends ChangeNotifier {
+  final StorageService storage;
+  final ApiClient api;
+  final SpitizenAudioHandler? audioHandler;
+
+  final List<Track> _queue = [];
+  int _currentIndex = -1;
+  SpitizenPlaybackState _playbackState = SpitizenPlaybackState.stopped;
+  Duration _position = Duration.zero;
+  Duration _bufferedPosition = Duration.zero;
+  Duration _duration = Duration.zero;
+  double _volume = 0.85;
+  bool _isMuted = false;
+  bool _shuffleEnabled = false;
+  RepeatMode _repeatMode = RepeatMode.off;
+  String? _errorMessage;
+  String _activeQualityLabel = 'Auto';
+  bool _isOnMobileData = false;
+  bool _crossfadeActive = false;
+
+  List<Track> _favorites = [];
+  Set<String> _favoriteIds = {};
+  List<Track> _recentlyPlayed = [];
+  List<PlaylistItem> _playlists = [];
+  List<String> _recentSearches = [];
+
+  final List<StreamSubscription<dynamic>> _subs = [];
+  final Random _rng = Random();
+
+  PlayerController({
+    required this.storage,
+    required this.api,
+    this.audioHandler,
+  }) {
+    _hydrateLocalData();
+    _bindAudioStreams();
+    _bindConnectivity();
+  }
+
+  // ---- Getters ----
+  List<Track> get queue => List.unmodifiable(_queue);
+  int get currentIndex => _currentIndex;
+  Track? get currentTrack =>
+      (_currentIndex >= 0 && _currentIndex < _queue.length) ? _queue[_currentIndex] : null;
+  SpitizenPlaybackState get playbackState => _playbackState;
+  bool get isPlaying => _playbackState == SpitizenPlaybackState.playing;
+  bool get isLoadingOrBuffering =>
+      _playbackState == SpitizenPlaybackState.loading ||
+      _playbackState == SpitizenPlaybackState.buffering;
+  Duration get position => _position;
+  Duration get bufferedPosition => _bufferedPosition;
+  Duration get duration => _duration > Duration.zero
+      ? _duration
+      : (currentTrack?.duration ?? Duration.zero);
+  double get volume => _isMuted ? 0.0 : _volume;
+  bool get isMuted => _isMuted;
+  bool get shuffleEnabled => _shuffleEnabled;
+  RepeatMode get repeatMode => _repeatMode;
+  String? get errorMessage => _errorMessage;
+  String get activeQualityLabel => _activeQualityLabel;
+  bool get isOnMobileData => _isOnMobileData;
+
+  List<Track> get favorites => List.unmodifiable(_favorites);
+  List<Track> get recentlyPlayed => List.unmodifiable(_recentlyPlayed);
+  List<PlaylistItem> get playlists => List.unmodifiable(_playlists);
+  List<String> get recentSearches => List.unmodifiable(_recentSearches);
+
+  List<AlbumItem> get libraryAlbums {
+    final map = <String, List<Track>>{};
+    for (final t in [..._favorites, ..._recentlyPlayed]) {
+      final key = '${t.artist}::${t.album}';
+      map.putIfAbsent(key, () => []).add(t);
+    }
+    return map.entries.map((e) {
+      final first = e.value.first;
+      return AlbumItem(
+        id: 'lib-alb-${e.key.hashCode}',
+        title: first.album,
+        artist: first.artist,
+        artworkUrl: first.artworkUrl,
+        trackCount: e.value.length,
+        tracks: e.value,
+      );
+    }).toList();
+  }
+
+  List<ArtistItem> get libraryArtists {
+    final map = <String, List<Track>>{};
+    for (final t in [..._favorites, ..._recentlyPlayed]) {
+      map.putIfAbsent(t.artist, () => []).add(t);
+    }
+    return map.entries.map((e) {
+      return ArtistItem(
+        id: 'lib-art-${e.key.hashCode}',
+        name: e.key,
+        artworkUrl: e.value.first.artworkUrl,
+        topTracks: e.value,
+      );
+    }).toList();
+  }
+
+  void _hydrateLocalData() {
+    final settings = storage.loadSettings();
+    _shuffleEnabled = settings.defaultShuffle;
+    _repeatMode = settings.defaultRepeat;
+    _favorites = storage.loadFavorites();
+    _favoriteIds = _favorites.map((t) => t.id).toSet();
+    _recentlyPlayed = storage.loadRecentlyPlayed();
+    _playlists = storage.loadPlaylists();
+    _recentSearches = storage.loadRecentSearches();
+  }
+
+  void _bindAudioStreams() {
+    final handler = audioHandler;
+    if (handler == null) return;
+
+    handler.onSkipNext = () => next();
+    handler.onSkipPrevious = () => previous();
+    handler.onTrackCompleted = _handleTrackCompleted;
+
+    final player = handler.player;
+    player.setVolume(_volume);
+
+    _subs.add(player.playerStateStream.listen((state) {
+      if (state.processingState == ProcessingState.loading) {
+        _playbackState = SpitizenPlaybackState.loading;
+      } else if (state.processingState == ProcessingState.buffering) {
+        _playbackState = SpitizenPlaybackState.buffering;
+      } else if (state.processingState == ProcessingState.idle) {
+        if (_playbackState != SpitizenPlaybackState.error) {
+          _playbackState = SpitizenPlaybackState.stopped;
+        }
+      } else if (state.playing) {
+        _playbackState = SpitizenPlaybackState.playing;
+        _errorMessage = null;
+      } else {
+        _playbackState = SpitizenPlaybackState.paused;
+      }
+      notifyListeners();
+    }));
+
+    _subs.add(player.positionStream.listen((pos) {
+      _position = pos;
+      _handleCrossfadeTick(pos);
+      notifyListeners();
+    }));
+
+    _subs.add(player.bufferedPositionStream.listen((buf) {
+      _bufferedPosition = buf;
+      notifyListeners();
+    }));
+
+    _subs.add(player.durationStream.listen((dur) {
+      if (dur != null) {
+        _duration = dur;
+        notifyListeners();
+      }
+    }));
+  }
+
+  void _bindConnectivity() {
+    try {
+      Connectivity().checkConnectivity().then(_updateConnectivity);
+      _subs.add(Connectivity().onConnectivityChanged.listen(_updateConnectivity));
+    } catch (_) {}
+  }
+
+  void _updateConnectivity(List<ConnectivityResult> results) {
+    _isOnMobileData = results.contains(ConnectivityResult.mobile) &&
+        !results.contains(ConnectivityResult.wifi) &&
+        !results.contains(ConnectivityResult.ethernet);
+  }
+
+  bool shouldShowMobileDataWarning() {
+    final settings = storage.loadSettings();
+    return settings.mobileDataWarning && _isOnMobileData;
+  }
+
+  void _handleCrossfadeTick(Duration pos) {
+    final settings = storage.loadSettings();
+    final fadeSec = settings.crossfadeSeconds;
+    if (fadeSec <= 0 || _duration.inSeconds < fadeSec + 3 || _crossfadeActive) return;
+
+    final remainingMs = _duration.inMilliseconds - pos.inMilliseconds;
+    if (remainingMs > 0 && remainingMs <= fadeSec * 1000) {
+      final ratio = (remainingMs / (fadeSec * 1000)).clamp(0.05, 1.0);
+      audioHandler?.player.setVolume(volume * ratio);
+    }
+  }
+
+  Future<void> _handleTrackCompleted() async {
+    if (_repeatMode == RepeatMode.one && currentTrack != null) {
+      await seek(Duration.zero);
+      await play();
+      return;
+    }
+    if (_hasNextTrack()) {
+      await next();
+      return;
+    }
+    final settings = storage.loadSettings();
+    if (settings.autoplay && currentTrack != null) {
+      try {
+        final related = await api.search(currentTrack!.artist, type: 'songs');
+        final nextSong = related.songs.firstWhere(
+          (t) => t.id != currentTrack!.id && !_queue.any((q) => q.id == t.id),
+          orElse: () => related.songs.isNotEmpty ? related.songs.first : currentTrack!,
+        );
+        if (nextSong.id != currentTrack!.id) {
+          _queue.add(nextSong);
+          _currentIndex = _queue.length - 1;
+          await _startCurrentTrack();
+          return;
+        }
+      } catch (_) {}
+    }
+    _playbackState = SpitizenPlaybackState.stopped;
+    notifyListeners();
+  }
+
+  bool _hasNextTrack() {
+    if (_queue.isEmpty) return false;
+    if (_repeatMode == RepeatMode.all || _shuffleEnabled) return true;
+    return _currentIndex + 1 < _queue.length;
+  }
+
+  // ---- Playback Controls ----
+  Future<void> playTrack(
+    Track track, {
+    List<Track>? contextQueue,
+    int? startIndex,
+  }) async {
+    if (contextQueue != null && contextQueue.isNotEmpty) {
+      _queue
+        ..clear()
+        ..addAll(contextQueue);
+      _currentIndex = startIndex ??
+          _queue.indexWhere((t) => t.id == track.id).clamp(0, _queue.length - 1);
+    } else {
+      final existingIdx = _queue.indexWhere((t) => t.id == track.id);
+      if (existingIdx >= 0) {
+        _currentIndex = existingIdx;
+      } else {
+        _queue.add(track);
+        _currentIndex = _queue.length - 1;
+      }
+    }
+    await _startCurrentTrack();
+  }
+
+  Future<void> playTracks(
+    List<Track> tracks, {
+    int startIndex = 0,
+    bool shuffle = false,
+  }) async {
+    if (tracks.isEmpty) return;
+    final list = List<Track>.from(tracks);
+    if (shuffle) {
+      list.shuffle(_rng);
+      _shuffleEnabled = true;
+    }
+    _queue
+      ..clear()
+      ..addAll(list);
+    _currentIndex = startIndex.clamp(0, _queue.length - 1);
+    await _startCurrentTrack();
+  }
+
+  Future<void> _startCurrentTrack() async {
+    final track = currentTrack;
+    if (track == null) return;
+
+    _errorMessage = null;
+    _playbackState = SpitizenPlaybackState.loading;
+    _position = Duration.zero;
+    _bufferedPosition = Duration.zero;
+    _duration = track.duration;
+
+    final settings = storage.loadSettings();
+    _activeQualityLabel = settings.dataSaverEnabled
+        ? 'Data Saver'
+        : settings.audioQuality.label;
+
+    _recordRecentlyPlayed(track);
+    notifyListeners();
+
+    final handler = audioHandler;
+    if (handler == null) {
+      _playbackState = SpitizenPlaybackState.error;
+      _errorMessage = 'Audio service unavailable on this device';
+      notifyListeners();
+      return;
+    }
+
+    try {
+      final streamUri = api.buildStreamUri(track, settings);
+      final headers = await api.buildStreamHeaders();
+
+      _crossfadeActive = true;
+      await handler.loadAndPlay(
+        track: track,
+        streamUri: streamUri,
+        headers: headers,
+      );
+      if (settings.crossfadeSeconds > 0) {
+        await handler.player.setVolume(volume * 0.2);
+        await Future<void>.delayed(const Duration(milliseconds: 220));
+      }
+      await handler.player.setVolume(volume);
+      _crossfadeActive = false;
+    } catch (e) {
+      _crossfadeActive = false;
+      _playbackState = SpitizenPlaybackState.error;
+      _errorMessage = 'Playback error: ${e.toString().split('\n').first}';
+      notifyListeners();
+    }
+  }
+
+  Future<void> togglePlayPause() async {
+    if (currentTrack == null) return;
+    if (isPlaying) {
+      await pause();
+    } else if (_playbackState == SpitizenPlaybackState.error ||
+        _playbackState == SpitizenPlaybackState.stopped) {
+      await _startCurrentTrack();
+    } else {
+      await play();
+    }
+  }
+
+  Future<void> play() async {
+    try {
+      await audioHandler?.play();
+    } catch (e) {
+      _playbackState = SpitizenPlaybackState.error;
+      _errorMessage = e.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<void> pause() async {
+    try {
+      await audioHandler?.pause();
+    } catch (_) {}
+  }
+
+  Future<void> stop() async {
+    try {
+      await audioHandler?.stop();
+    } catch (_) {}
+    _playbackState = SpitizenPlaybackState.stopped;
+    _position = Duration.zero;
+    notifyListeners();
+  }
+
+  Future<void> next() async {
+    if (_queue.isEmpty) return;
+    if (_shuffleEnabled && _queue.length > 1) {
+      var candidate = _currentIndex;
+      while (candidate == _currentIndex) {
+        candidate = _rng.nextInt(_queue.length);
+      }
+      _currentIndex = candidate;
+    } else if (_currentIndex + 1 < _queue.length) {
+      _currentIndex++;
+    } else if (_repeatMode == RepeatMode.all) {
+      _currentIndex = 0;
+    } else {
+      return;
+    }
+    await _startCurrentTrack();
+  }
+
+  Future<void> previous() async {
+    if (_queue.isEmpty) return;
+    if (_position.inSeconds > 3) {
+      await seek(Duration.zero);
+      return;
+    }
+    if (_currentIndex > 0) {
+      _currentIndex--;
+    } else if (_repeatMode == RepeatMode.all) {
+      _currentIndex = _queue.length - 1;
+    }
+    await _startCurrentTrack();
+  }
+
+  Future<void> seek(Duration pos) async {
+    final clamped = Duration(
+      milliseconds: pos.inMilliseconds.clamp(0, duration.inMilliseconds > 0 ? duration.inMilliseconds : pos.inMilliseconds),
+    );
+    _position = clamped;
+    notifyListeners();
+    try {
+      await audioHandler?.seek(clamped);
+    } catch (_) {}
+  }
+
+  Future<void> setVolume(double value) async {
+    _volume = value.clamp(0.0, 1.0);
+    if (_volume > 0) _isMuted = false;
+    try {
+      await audioHandler?.player.setVolume(volume);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> toggleMute() async {
+    _isMuted = !_isMuted;
+    try {
+      await audioHandler?.player.setVolume(volume);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  void toggleShuffle() {
+    _shuffleEnabled = !_shuffleEnabled;
+    notifyListeners();
+  }
+
+  void cycleRepeatMode() {
+    _repeatMode = RepeatMode.values[(_repeatMode.index + 1) % RepeatMode.values.length];
+    notifyListeners();
+  }
+
+  void syncNotificationSettings(AppSettings settings) {
+    audioHandler?.updateNotificationConfig(
+      showMediaControls: settings.playbackNotification && settings.mediaControls,
+    );
+  }
+
+  // ---- Queue Management ----
+  void addToQueue(Track track) {
+    _queue.add(track);
+    notifyListeners();
+  }
+
+  void playNext(Track track) {
+    if (_queue.isEmpty || _currentIndex < 0) {
+      _queue.add(track);
+    } else {
+      _queue.insert(_currentIndex + 1, track);
+    }
+    notifyListeners();
+  }
+
+  void removeFromQueue(int index) {
+    if (index < 0 || index >= _queue.length) return;
+    _queue.removeAt(index);
+    if (index < _currentIndex) {
+      _currentIndex--;
+    } else if (index == _currentIndex) {
+      if (_queue.isEmpty) {
+        _currentIndex = -1;
+        stop();
+      } else {
+        _currentIndex = _currentIndex.clamp(0, _queue.length - 1);
+        _startCurrentTrack();
+      }
+    }
+    notifyListeners();
+  }
+
+  void reorderQueue(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= _queue.length) return;
+    if (newIndex > oldIndex) newIndex -= 1;
+    final item = _queue.removeAt(oldIndex);
+    _queue.insert(newIndex, item);
+
+    if (_currentIndex == oldIndex) {
+      _currentIndex = newIndex;
+    } else if (oldIndex < _currentIndex && newIndex >= _currentIndex) {
+      _currentIndex--;
+    } else if (oldIndex > _currentIndex && newIndex <= _currentIndex) {
+      _currentIndex++;
+    }
+    notifyListeners();
+  }
+
+  Future<void> jumpToQueueIndex(int index) async {
+    if (index < 0 || index >= _queue.length) return;
+    _currentIndex = index;
+    await _startCurrentTrack();
+  }
+
+  void clearQueue({bool keepCurrent = true}) {
+    if (keepCurrent && currentTrack != null) {
+      final current = currentTrack!;
+      _queue
+        ..clear()
+        ..add(current);
+      _currentIndex = 0;
+    } else {
+      _queue.clear();
+      _currentIndex = -1;
+      stop();
+    }
+    notifyListeners();
+  }
+
+  Future<PlaylistItem?> saveQueueAsPlaylist(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || _queue.isEmpty) return null;
+    return createPlaylist(trimmed, initialTracks: List<Track>.from(_queue));
+  }
+
+  // ---- Favorites ----
+  bool isFavorite(String trackId) => _favoriteIds.contains(trackId);
+
+  Future<void> toggleFavorite(Track track) async {
+    if (_favoriteIds.contains(track.id)) {
+      _favoriteIds.remove(track.id);
+      _favorites.removeWhere((t) => t.id == track.id);
+    } else {
+      _favoriteIds.add(track.id);
+      _favorites.insert(0, track);
+    }
+    notifyListeners();
+    await storage.saveFavorites(_favorites);
+  }
+
+  // ---- Recently Played (bounded <= 50) ----
+  void _recordRecentlyPlayed(Track track) {
+    _recentlyPlayed.removeWhere((t) => t.id == track.id);
+    _recentlyPlayed.insert(0, track);
+    if (_recentlyPlayed.length > AppConstants.maxRecentlyPlayed) {
+      _recentlyPlayed = _recentlyPlayed.sublist(0, AppConstants.maxRecentlyPlayed);
+    }
+    storage.saveRecentlyPlayed(_recentlyPlayed);
+  }
+
+  // ---- Recent Searches ----
+  void addRecentSearch(String query) {
+    final clean = query.trim();
+    if (clean.isEmpty) return;
+    _recentSearches.removeWhere((q) => q.toLowerCase() == clean.toLowerCase());
+    _recentSearches.insert(0, clean);
+    if (_recentSearches.length > AppConstants.maxRecentSearches) {
+      _recentSearches = _recentSearches.sublist(0, AppConstants.maxRecentSearches);
+    }
+    notifyListeners();
+    storage.saveRecentSearches(_recentSearches);
+  }
+
+  void removeRecentSearch(String query) {
+    _recentSearches.remove(query);
+    notifyListeners();
+    storage.saveRecentSearches(_recentSearches);
+  }
+
+  // ---- Playlists CRUD (Persisted Locally, No Account Needed) ----
+  Future<PlaylistItem> createPlaylist(
+    String name, {
+    String description = '',
+    List<Track> initialTracks = const [],
+  }) async {
+    final playlist = PlaylistItem(
+      id: 'pl-${DateTime.now().microsecondsSinceEpoch}',
+      name: name.trim().isEmpty ? 'My Playlist' : name.trim(),
+      description: description.trim(),
+      tracks: List<Track>.from(initialTracks),
+      isUserCreated: true,
+      updatedAt: DateTime.now(),
+    );
+    _playlists.insert(0, playlist);
+    notifyListeners();
+    await storage.savePlaylists(_playlists);
+    return playlist;
+  }
+
+  Future<void> renamePlaylist(String playlistId, String newName) async {
+    final clean = newName.trim();
+    if (clean.isEmpty) return;
+    final idx = _playlists.indexWhere((p) => p.id == playlistId);
+    if (idx < 0) return;
+    _playlists[idx] = _playlists[idx].copyWith(name: clean);
+    notifyListeners();
+    await storage.savePlaylists(_playlists);
+  }
+
+  Future<void> deletePlaylist(String playlistId) async {
+    _playlists.removeWhere((p) => p.id == playlistId);
+    notifyListeners();
+    await storage.savePlaylists(_playlists);
+  }
+
+  Future<void> addTrackToPlaylist(String playlistId, Track track) async {
+    final idx = _playlists.indexWhere((p) => p.id == playlistId);
+    if (idx < 0) return;
+    final list = List<Track>.from(_playlists[idx].tracks);
+    if (!list.any((t) => t.id == track.id)) {
+      list.add(track);
+      _playlists[idx] = _playlists[idx].copyWith(tracks: list);
+      notifyListeners();
+      await storage.savePlaylists(_playlists);
+    }
+  }
+
+  Future<void> removeTrackFromPlaylist(String playlistId, int trackIndex) async {
+    final idx = _playlists.indexWhere((p) => p.id == playlistId);
+    if (idx < 0) return;
+    final list = List<Track>.from(_playlists[idx].tracks);
+    if (trackIndex < 0 || trackIndex >= list.length) return;
+    list.removeAt(trackIndex);
+    _playlists[idx] = _playlists[idx].copyWith(tracks: list);
+    notifyListeners();
+    await storage.savePlaylists(_playlists);
+  }
+
+  Future<void> reorderPlaylistTracks(String playlistId, int oldIndex, int newIndex) async {
+    final idx = _playlists.indexWhere((p) => p.id == playlistId);
+    if (idx < 0) return;
+    final list = List<Track>.from(_playlists[idx].tracks);
+    if (oldIndex < 0 || oldIndex >= list.length) return;
+    if (newIndex > oldIndex) newIndex -= 1;
+    final moved = list.removeAt(oldIndex);
+    list.insert(newIndex, moved);
+    _playlists[idx] = _playlists[idx].copyWith(tracks: list);
+    notifyListeners();
+    await storage.savePlaylists(_playlists);
+  }
+
+  PlaylistItem? findPlaylist(String id) {
+    for (final p in _playlists) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    super.dispose();
+  }
+}

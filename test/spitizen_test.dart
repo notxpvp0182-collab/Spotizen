@@ -1,0 +1,109 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:spitizen/core/constants/app_constants.dart';
+import 'package:spitizen/core/models/media_models.dart';
+import 'package:spitizen/core/models/settings_models.dart';
+import 'package:spitizen/core/services/api_client.dart';
+import 'package:spitizen/core/services/app_state.dart';
+import 'package:spitizen/core/services/player_controller.dart';
+import 'package:spitizen/core/services/storage_service.dart';
+import 'package:spitizen/core/theme/spitizen_theme.dart';
+import 'package:spitizen/main.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  test('LavalinkConfig serialization never includes any password field', () {
+    const cfg = LavalinkConfig(
+      backendUrl: 'https://api.spitizen.example',
+      mode: LavalinkConfigMode.customHost,
+      customHost: 'ms1.nexiohost.in',
+      customPort: 8024,
+      hasSavedPassword: true,
+    );
+    final json = cfg.toJson();
+    expect(json.containsKey('password'), isFalse);
+    final restored = LavalinkConfig.fromJson(json);
+    expect(restored.customHost, 'ms1.nexiohost.in');
+    expect(restored.customPort, 8024);
+    expect(restored.hasSavedPassword, isTrue);
+  });
+
+  test('SpitizenTheme applies red accent & AMOLED pure black mode', () {
+    const amoled = AppSettings(amoledMode: true, redAccent: RedAccentOption.spitizenRed);
+    final theme = SpitizenTheme.build(amoled);
+    expect(theme.scaffoldBackgroundColor, const Color(0xFF000000));
+    expect(theme.colorScheme.primary, const Color(0xFFE50914));
+  });
+
+  test('Playlists, favorites, queue & recently played cap behave reliably', () async {
+    final storage = StorageService();
+    await storage.init();
+    final api = ApiClient(storage: storage);
+    final player = PlayerController(storage: storage, api: api);
+
+    const t1 = Track(id: 't1', title: 'Scarlet Pulse', artist: 'Nova', duration: Duration(minutes: 3));
+    const t2 = Track(id: 't2', title: 'Obsidian Beat', artist: 'Echo', duration: Duration(minutes: 4));
+
+    // Favorites
+    await player.toggleFavorite(t1);
+    expect(player.isFavorite('t1'), isTrue);
+    await player.toggleFavorite(t1);
+    expect(player.isFavorite('t1'), isFalse);
+
+    // Playlists CRUD + reorder
+    final pl = await player.createPlaylist('Night Drive', initialTracks: [t1, t2]);
+    expect(player.playlists.length, 1);
+    await player.renamePlaylist(pl.id, 'Red Midnight');
+    expect(player.findPlaylist(pl.id)?.name, 'Red Midnight');
+    await player.reorderPlaylistTracks(pl.id, 0, 2);
+    expect(player.findPlaylist(pl.id)?.tracks.first.id, 't2');
+
+    // Queue ops
+    player.addToQueue(t1);
+    player.addToQueue(t2);
+    expect(player.queue.length, 2);
+    player.reorderQueue(0, 2);
+    expect(player.queue.first.id, 't2');
+    player.clearQueue(keepCurrent: false);
+    expect(player.queue, isEmpty);
+
+    // Recently played cap enforcement
+    final many = List.generate(
+      AppConstants.maxRecentlyPlayed + 15,
+      (i) => Track(id: 'trk-$i', title: 'Track $i', artist: 'Artist'),
+    );
+    await storage.saveRecentlyPlayed(many);
+    expect(storage.loadRecentlyPlayed().length, AppConstants.maxRecentlyPlayed);
+
+    player.dispose();
+    api.dispose();
+  });
+
+  testWidgets('SpitizenApp renders Home, Search, Library & Settings cleanly', (tester) async {
+    final storage = StorageService();
+    await storage.init();
+    final api = ApiClient(storage: storage);
+    final player = PlayerController(storage: storage, api: api);
+    final appState = AppState(storage: storage, api: api, player: player);
+
+    await tester.pumpWidget(SpitizenApp(appState: appState));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(find.text('Search'), findsWidgets);
+    expect(find.text('Library'), findsWidgets);
+
+    appState.selectNav(3);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('Settings'), findsWidgets);
+    expect(find.text('Lavalink'), findsWidgets);
+
+    player.dispose();
+    api.dispose();
+  });
+}

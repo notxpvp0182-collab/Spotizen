@@ -313,8 +313,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                               if (player.isLoadingOrBuffering)
                                 Text(
                                   player.playbackState == SpitizenPlaybackState.loading
-                                      ? 'Loading...'
-                                      : 'Buffering...',
+                                      ? 'Loading ${player.loadingPercent}%'
+                                      : 'Buffering ${player.loadingPercent}%',
                                   style: TextStyle(fontSize: 11.5, color: colors.accent),
                                 ),
                               Text(

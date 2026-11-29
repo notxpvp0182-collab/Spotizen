@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/models/settings_models.dart';
@@ -20,7 +22,6 @@ class _SettingsPageState extends State<SettingsPage> {
   late TextEditingController _hostCtrl;
   late TextEditingController _portCtrl;
   final TextEditingController _passwordCtrl = TextEditingController();
-  late TextEditingController _discordIdCtrl;
   late LavalinkConfigMode _mode;
   late bool _secure;
 
@@ -45,7 +46,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _hostCtrl = TextEditingController(text: isCustomHost ? cfg.customHost : '');
     _portCtrl = TextEditingController(text: isCustomHost ? cfg.customPort.toString() : '');
     _secure = cfg.customSecure;
-    _discordIdCtrl = TextEditingController(text: widget.appState.settings.discordClientId);
     widget.appState.refreshCacheSize();
     if (widget.appState.lavalinkHealth.status == LavalinkConnectionStatus.disconnected) {
       widget.appState.testLavalinkConnection();
@@ -59,7 +59,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _hostCtrl.dispose();
     _portCtrl.dispose();
     _passwordCtrl.dispose();
-    _discordIdCtrl.dispose();
     super.dispose();
   }
 
@@ -354,38 +353,9 @@ class _SettingsPageState extends State<SettingsPage> {
             value: settings.discordRpcEnabled,
             onChanged: (v) => appState.updateSettings(settings.copyWith(discordRpcEnabled: v)),
           ),
-          if (settings.discordRpcEnabled)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _discordIdCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Discord App ID (Spotizen)',
-                        hintText: 'Paste Discord Application ID',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: () {
-                      appState.updateSettings(
-                        settings.copyWith(discordClientId: _discordIdCtrl.text.trim()),
-                      );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Discord Rich Presence updated')),
-                      );
-                    },
-                    child: const Text('Save'),
-                  ),
-                ],
-              ),
-            ),
-          SwitchListTile(
-            title: const Text('Show on Discord', style: TextStyle(fontWeight: FontWeight.w600)),
+          if (!kIsWeb && Platform.isWindows)
+            SwitchListTile(
+              title: const Text('Show on Discord', style: TextStyle(fontWeight: FontWeight.w600)),
             value: settings.discordRpcEnabled,
             onChanged: (v) => appState.updateSettings(settings.copyWith(discordRpcEnabled: v)),
           ),
@@ -485,13 +455,15 @@ class _SettingsPageState extends State<SettingsPage> {
             value: settings.dataSaverEnabled,
             onChanged: (v) => appState.updateSettings(settings.copyWith(dataSaverEnabled: v)),
           ),
-          SwitchListTile(
-            title: const Text('Prefer Wi-Fi', style: TextStyle(fontWeight: FontWeight.w600)),
+          if (!kIsWeb && Platform.isAndroid)
+            SwitchListTile(
+              title: const Text('Prefer Wi-Fi', style: TextStyle(fontWeight: FontWeight.w600)),
             value: settings.wifiPreferred,
             onChanged: (v) => appState.updateSettings(settings.copyWith(wifiPreferred: v)),
           ),
-          SwitchListTile(
-            title: const Text('Mobile Data Alert', style: TextStyle(fontWeight: FontWeight.w600)),
+          if (!kIsWeb && Platform.isAndroid)
+            SwitchListTile(
+              title: const Text('Mobile Data Alert', style: TextStyle(fontWeight: FontWeight.w600)),
             value: settings.mobileDataWarning,
             onChanged: (v) => appState.updateSettings(settings.copyWith(mobileDataWarning: v)),
           ),
@@ -710,14 +682,21 @@ class _SettingsPageState extends State<SettingsPage> {
               },
             ),
           ),
-          SwitchListTile(
-            title: const Text('Playback Notification', style: TextStyle(fontWeight: FontWeight.w600)),
+          if (!kIsWeb && Platform.isWindows)
+            const ListTile(
+              title: Text('Keyboard Shortcuts', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text('Space: Play/Pause • Ctrl+←/→: Prev/Next • Ctrl+↑/↓: Volume • Ctrl+K: Search'),
+            ),
+          if (!kIsWeb && Platform.isAndroid)
+            SwitchListTile(
+              title: const Text('Playback Notification', style: TextStyle(fontWeight: FontWeight.w600)),
             value: settings.playbackNotification,
             onChanged: (v) =>
                 appState.updateSettings(settings.copyWith(playbackNotification: v)),
           ),
-          SwitchListTile(
-            title: const Text('Lock-Screen & Headset Controls', style: TextStyle(fontWeight: FontWeight.w600)),
+          if (!kIsWeb && Platform.isAndroid)
+            SwitchListTile(
+              title: const Text('Lock-Screen & Headset Controls', style: TextStyle(fontWeight: FontWeight.w600)),
             value: settings.mediaControls,
             onChanged: (v) => appState.updateSettings(settings.copyWith(mediaControls: v)),
           ),

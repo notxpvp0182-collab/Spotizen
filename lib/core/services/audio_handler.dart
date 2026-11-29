@@ -94,7 +94,7 @@ class SpitizenAudioHandler extends BaseAudioHandler with SeekHandler {
           );
 
     await _player.setAudioSource(source, preload: true);
-    await _player.play();
+    unawaited(_player.play());
   }
 
   @override

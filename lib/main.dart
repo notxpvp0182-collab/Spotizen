@@ -17,6 +17,10 @@ import 'ui/widgets/spitizen_artwork.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  FlutterError.onError = (details) {
+    debugPrint('Spotizen UI error: ${details.exception}');
+  };
+
   PlatformDispatcher.instance.onError = (error, stack) {
     debugPrint('Spotizen platform error: $error');
     return true;
@@ -67,7 +71,10 @@ Future<void> main() async {
     localMusic: localMusic,
   );
 
-  runApp(SpitizenApp(appState: appState));
+  runZonedGuarded(
+    () => runApp(SpitizenApp(appState: appState)),
+    (error, stack) => debugPrint('Spotizen async error: $error'),
+  );
 }
 
 class SpitizenApp extends StatefulWidget {

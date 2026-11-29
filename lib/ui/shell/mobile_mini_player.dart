@@ -55,7 +55,7 @@ class MobileMiniPlayer extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                           ),
                           Text(
-                            track.artist,
+                            player.isLoadingOrBuffering ? 'Loading ${player.loadingPercent}% • ${track.artist}' : track.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: colors.textSecondary, fontSize: 12),

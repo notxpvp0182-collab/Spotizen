@@ -78,7 +78,7 @@ class _SearchPageState extends State<SearchPage> {
     try {
       final res = await widget.appState.api.search(trimmed, type: _selectedFilter);
       if (!mounted) return;
-      widget.appState.player.addRecentSearch(trimmed);
+
       setState(() {
         _results = res;
         _loading = false;
@@ -114,7 +114,11 @@ class _SearchPageState extends State<SearchPage> {
                 controller: _ctrl,
                 focusNode: widget.searchFocusNode,
                 onChanged: _onQueryChanged,
-                onSubmitted: _executeSearch,
+                onSubmitted: (val) {
+                  final q = val.trim();
+                  if (q.length >= 2) widget.appState.player.addRecentSearch(q);
+                  _executeSearch(q);
+                },
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   hintText: 'Songs, artists, albums, or playlists...',
@@ -174,7 +178,10 @@ class _SearchPageState extends State<SearchPage> {
               runSpacing: 8,
               children: recents.map((q) {
                 return InputChip(
-                  label: Text(q),
+                  label: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 190),
+                    child: Text(q, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
                   onPressed: () {
                     _ctrl.text = q;
                     _executeSearch(q);

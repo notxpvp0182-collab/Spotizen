@@ -155,6 +155,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> clearCache() async {
     api.clearMemoryCache();
+    await player.audioCache.clearAll();
     await storage.clearAllCaches();
     await refreshCacheSize();
   }

@@ -1,3 +1,4 @@
+import 'audio_cache_service.dart';
 import 'discord_rpc_service.dart';
 import 'dart:async';
 import 'dart:io';
@@ -22,6 +23,8 @@ class PlayerController extends ChangeNotifier {
   final SpitizenAudioHandler? audioHandler;
   final DownloadService? downloadService;
   final StreamResolverService streamResolver = StreamResolverService();
+  final AudioCacheService audioCache = AudioCacheService();
+  int _loadStagePercent = 0;
   final DiscordRpcService _discordRpc = DiscordRpcService();
 
   final List<Track> _queue = [];
@@ -70,6 +73,14 @@ class PlayerController extends ChangeNotifier {
       (_currentIndex >= 0 && _currentIndex < _queue.length) ? _queue[_currentIndex] : null;
   SpitizenPlaybackState get playbackState => _playbackState;
   bool get isPlaying => _playbackState == SpitizenPlaybackState.playing;
+  int get loadingPercent {
+    if (_playbackState == SpitizenPlaybackState.playing) return 100;
+    if (_playbackState == SpitizenPlaybackState.buffering && duration.inMilliseconds > 0) {
+      return ((_bufferedPosition.inMilliseconds / duration.inMilliseconds) * 100).round().clamp(10, 99);
+    }
+    return _loadStagePercent.clamp(0, 100);
+  }
+
   bool get isLoadingOrBuffering =>
       _playbackState == SpitizenPlaybackState.loading ||
       _playbackState == SpitizenPlaybackState.buffering;
@@ -342,7 +353,8 @@ class PlayerController extends ChangeNotifier {
     _position = Duration.zero;
     _bufferedPosition = Duration.zero;
     _duration = track.duration;
-    _activeQualityLabel = 'Loading...';
+    _loadStagePercent = 15;
+    _activeQualityLabel = 'Loading 15%';
 
     _recordRecentlyPlayed(track);
     notifyListeners();
@@ -359,6 +371,14 @@ class PlayerController extends ChangeNotifier {
       final backendUri = _buildEnrichedBackendStreamUri(track, settings);
       final backendHeaders = await api.buildStreamHeaders();
       final downloadedPath = downloadService?.getLocalPath(track.id);
+      final cachedPath = downloadedPath == null ? await audioCache.getCachedPath(track.id) : null;
+      if (cachedPath != null || downloadedPath != null) {
+        _loadStagePercent = 95;
+        notifyListeners();
+      } else {
+        _loadStagePercent = 40;
+        notifyListeners();
+      }
 
       final candidates = await streamResolver.resolveCandidates(
         track: track,
@@ -366,6 +386,7 @@ class PlayerController extends ChangeNotifier {
         backendStreamUri: backendUri,
         backendHeaders: backendHeaders,
         downloadedLocalPath: downloadedPath,
+        cachedLocalPath: cachedPath,
       );
 
       if (reqId != _playRequestId) return;
@@ -376,6 +397,8 @@ class PlayerController extends ChangeNotifier {
       for (final candidate in candidates) {
         if (reqId != _playRequestId) return;
         try {
+          _loadStagePercent = 75;
+          notifyListeners();
           _activeQualityLabel = candidate.qualityLabel;
           _crossfadeActive = true;
           await handler.loadAndPlay(
@@ -390,7 +413,16 @@ class PlayerController extends ChangeNotifier {
           }
           await handler.player.setVolume(volume);
           _crossfadeActive = false;
+          _loadStagePercent = 100;
           played = true;
+          if (!candidate.isLocalFile) {
+            audioCache.cacheInBackground(
+              trackId: track.id,
+              uri: candidate.uri,
+              headers: candidate.headers,
+              cacheLimitMb: settings.cacheLimitMb,
+            );
+          }
           _prefetchUpcoming(settings);
           break;
         } catch (err) {

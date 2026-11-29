@@ -1,7 +1,7 @@
 class AppConstants {
   static const String appName = 'Spotizen';
-  static const String version = '2.1.0';
-  static const String buildNumber = '4';
+  static const String version = '2.2.0';
+  static const String buildNumber = '5';
   static const String developerName = 'Ahmed';
 
   static const String defaultBackendUrl = String.fromEnvironment(

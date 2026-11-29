@@ -4,6 +4,8 @@ import express from 'express';
 import { LRUCache } from 'lru-cache';
 import { logError } from './logger.js';
 import { UpdateService } from './updates.js';
+import { VERSION } from './version.js';
+import { assertPublicHost, assertPublicUrl, clampInt, safeDecode } from './utils.js';
 
 const HOME_SEED_QUERIES = [
   { key: 'popular', query: 'top hits global music' },
@@ -23,6 +25,13 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
     const p = fn().finally(() => inFlightRequests.delete(key));
     inFlightRequests.set(key, p);
     return p;
+  }
+
+  async function validateCustomNode(node) {
+    if (!config.allowCustomNodes) throw new Error('Custom Lavalink nodes are disabled on this server');
+    if (config.allowPrivateNodes) return;
+    if (node.uri) await assertPublicUrl(node.uri);
+    else await assertPublicHost(node.host);
   }
 
   function resolveNodeFromRequest(req) {
@@ -45,11 +54,22 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
     return config.lavalink;
   }
 
+  // Validate any custom Lavalink node the app sends (headers) once, before the routes use it.
+  router.use(async (req, res, next) => {
+    try {
+      req.spotizenNode = resolveNodeFromRequest(req);
+      if (req.spotizenNode !== config.lavalink) await validateCustomNode(req.spotizenNode);
+      next();
+    } catch (err) {
+      res.status(400).json({ error: err?.message || 'Invalid Lavalink node' });
+    }
+  });
+
   router.get('/health', async (_req, res) => {
     const health = await lavalinkClient.checkHealth(config.lavalink);
     res.json({
       service: 'Spotizen Backend',
-      version: '2.1.0',
+      version: VERSION,
       uptimeSeconds: Math.round(process.uptime()),
       innertubeReady: streamResolver.innertubeReady,
       cachedStreams: streamResolver.urlCache.size,
@@ -78,6 +98,13 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
           secure: Boolean(secure),
           password: password ? String(password) : ''
         };
+    if (!useDefault) {
+      try {
+        await validateCustomNode(targetNode);
+      } catch (err) {
+        return res.status(400).json({ status: 'failed', latencyMs: null, version: null, sources: [], message: err.message });
+      }
+    }
     const health = await lavalinkClient.checkHealth(targetNode);
     res.status(health.status === 'connected' ? 200 : 502).json({
       status: health.status,
@@ -154,8 +181,8 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
   }
 
   router.get('/home', async (req, res) => {
-    const limit = Math.min(25, Math.max(4, Number(req.query.limit || 12)));
-    const node = resolveNodeFromRequest(req);
+    const limit = clampInt(req.query.limit, 12, 4, 25);
+    const node = req.spotizenNode;
     const isCustom = node !== config.lavalink;
 
     try {
@@ -176,12 +203,12 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
 
   router.get('/search', async (req, res) => {
     const q = String(req.query.q || '').trim();
-    const type = String(req.query.type || 'all');
-    const limit = Math.min(30, Math.max(1, Number(req.query.limit || 20)));
-    const offset = Math.max(0, Number(req.query.offset || 0));
+    const type = ['all', 'songs', 'artists', 'albums', 'playlists'].includes(String(req.query.type)) ? String(req.query.type) : 'all';
+    const limit = clampInt(req.query.limit, 20, 1, 30);
+    const offset = clampInt(req.query.offset, 0, 0, 1000);
     if (!q) return res.json({ songs: [], artists: [], albums: [], playlists: [] });
 
-    const node = resolveNodeFromRequest(req);
+    const node = req.spotizenNode;
     const isCustom = node !== config.lavalink;
     const cacheKey = `search:${q.toLowerCase()}:${type}:${limit}:${offset}`;
 
@@ -203,9 +230,9 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
   });
 
   router.get('/artist/:name', async (req, res) => {
-    const name = decodeURIComponent(req.params.name || '').trim();
+    const name = safeDecode(req.params.name).trim();
     if (!name) return res.status(400).json({ error: 'Artist name required' });
-    const node = resolveNodeFromRequest(req);
+    const node = req.spotizenNode;
     const isCustom = node !== config.lavalink;
     const cacheKey = `artist:${name.toLowerCase()}`;
     if (!isCustom && cache.has(cacheKey)) return res.json(cache.get(cacheKey));
@@ -228,10 +255,10 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
   });
 
   router.get('/album/:id', async (req, res) => {
-    const id = decodeURIComponent(req.params.id || '').trim();
+    const id = safeDecode(req.params.id).trim();
     const title = String(req.query.title || id);
     const artist = String(req.query.artist || '');
-    const node = resolveNodeFromRequest(req);
+    const node = req.spotizenNode;
 
     try {
       const query = artist ? `${title} ${artist}` : title;
@@ -280,20 +307,20 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
 
   router.post('/prefetch', (req, res) => {
     const tracks = Array.isArray(req.body?.tracks) ? req.body.tracks : [];
-    const node = resolveNodeFromRequest(req);
+    const node = req.spotizenNode;
     streamResolver.prefetchTracks(tracks, node);
     res.json({ queued: Math.min(tracks.length, 4) });
   });
 
   router.get('/resolve/:id', async (req, res) => {
-    const id = decodeURIComponent(req.params.id || '').trim();
+    const id = safeDecode(req.params.id).trim();
     const uri = req.query.uri ? String(req.query.uri) : undefined;
     const title = req.query.title ? String(req.query.title) : '';
     const artist = req.query.artist ? String(req.query.artist) : '';
     const quality = ['auto', 'high', 'saver'].includes(String(req.query.quality))
       ? String(req.query.quality)
       : 'auto';
-    const node = resolveNodeFromRequest(req);
+    const node = req.spotizenNode;
 
     try {
       const resolved = await streamResolver.resolveUpstream({ id, uri, title, artist, quality, node });
@@ -310,14 +337,14 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
   });
 
   router.get('/stream/:id', async (req, res) => {
-    const id = decodeURIComponent(req.params.id || '').trim();
+    const id = safeDecode(req.params.id).trim();
     const uri = req.query.uri ? String(req.query.uri) : undefined;
     const title = req.query.title ? String(req.query.title) : '';
     const artist = req.query.artist ? String(req.query.artist) : '';
     const quality = ['auto', 'high', 'saver'].includes(String(req.query.quality))
       ? String(req.query.quality)
       : 'auto';
-    const node = resolveNodeFromRequest(req);
+    const node = req.spotizenNode;
 
     try {
       await streamResolver.pipeStream(req, res, { id, uri, title, artist, quality, node, asDownload: false });
@@ -332,14 +359,14 @@ export function createApiRouter({ lavalinkClient, streamResolver, config }) {
   });
 
   router.get('/download/:id', async (req, res) => {
-    const id = decodeURIComponent(req.params.id || '').trim();
+    const id = safeDecode(req.params.id).trim();
     const uri = req.query.uri ? String(req.query.uri) : undefined;
     const title = req.query.title ? String(req.query.title) : id;
     const artist = req.query.artist ? String(req.query.artist) : '';
     const quality = ['auto', 'high', 'saver'].includes(String(req.query.quality))
       ? String(req.query.quality)
       : 'high';
-    const node = resolveNodeFromRequest(req);
+    const node = req.spotizenNode;
 
     try {
       await streamResolver.pipeStream(req, res, {

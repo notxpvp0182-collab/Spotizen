@@ -41,4 +41,4 @@ npm start
 
 ## Builds (Android APK & Windows EXE)
 
-Automated workflows in `.github/workflows/` analyze, test, and build release artifacts for Android (`Spotizen-Android.apk`) and Windows (`Spotizen-Windows-x64.zip`). See `docs/ARCHITECTURE.md` for optional signing secret setup.
+Automated workflows in `.github/workflows/` analyze, test, and build release artifacts for Android (`Spotizen-Android.apk`) and Windows (`Spotizen-Setup.exe`). See `docs/ARCHITECTURE.md` for optional signing secret setup.

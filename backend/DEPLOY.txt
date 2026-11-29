@@ -1,0 +1,8 @@
+Spotizen Backend v2.2.0 - deploy
+1. Upload this zip to your Node.js server folder and unzip (overwrite old files).
+2. Open env.txt (or .env), set LAVALINK_PASSWORD, GITHUB_REPO and GITHUB_TOKEN. Keep ALLOW_PRIVATE_NODES=false.
+   env.txt is read automatically if there is no .env file. Panel/server variables always win over the file.
+3. Install: npm install --omit=dev   (Pterodactyl does this automatically on start)
+4. Start: node index.js   (or npm start)
+5. Check: open http://YOUR_HOST:PORT/api/health -> version must show 2.2.0
+Needs Node.js 20 or newer.

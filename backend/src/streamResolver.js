@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Readable } from 'node:stream';
 import { LRUCache } from 'lru-cache';
+import { VERSION } from './version.js';
+import { assertPublicUrl, contentDisposition, extensionForMime } from './utils.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -44,8 +46,9 @@ function firstSuccess(tasks) {
 }
 
 export class StreamResolver {
-  constructor({ ytDlpBin = 'yt-dlp', lavalinkClient }) {
+  constructor({ ytDlpBin = 'yt-dlp', lavalinkClient, allowPrivateHosts = false }) {
     this.ytDlpBin = ytDlpBin;
+    this.allowPrivateHosts = allowPrivateHosts;
     this.lavalinkClient = lavalinkClient;
     this.innertubeReady = false;
     this.urlCache = new LRUCache({ max: 400, ttl: 25 * 60 * 1000 });
@@ -96,6 +99,8 @@ export class StreamResolver {
   async _resolve({ id, uri, title, artist, quality, node }) {
     // 1) Direct audio file URL: nothing to resolve.
     if (uri && /^https?:\/\//i.test(uri) && AUDIO_FILE_RE.test(uri)) {
+      // Never let the app turn this server into a proxy for internal/LAN addresses.
+      if (!this.allowPrivateHosts) await assertPublicUrl(uri);
       return { url: uri, qualityLabel: 'Original Stream', sourceName: 'http' };
     }
 
@@ -208,26 +213,49 @@ export class StreamResolver {
     return firstSuccess(attempts.map((p) => p.catch(() => null)));
   }
 
-  async pipeStream(req, res, { id, uri, title = '', artist = '', quality = 'auto', node }) {
-    const resolved = await this.resolveUpstream({ id, uri, title, artist, quality, node });
-    const headers = { 'User-Agent': 'Spotizen/2.0.0' };
+  async pipeStream(req, res, { id, uri, title = '', artist = '', quality = 'auto', node, asDownload = false, filename = '' }) {
+    const headers = { 'User-Agent': `Spotizen/${VERSION}` };
     if (req.headers.range) headers.Range = req.headers.range;
 
+    // Abort the upstream request when the listener leaves (res 'close' is the reliable signal).
     const controller = new AbortController();
-    req.on('close', () => controller.abort());
+    res.on('close', () => {
+      if (!res.writableFinished) controller.abort();
+    });
 
-    const upstream = await fetch(resolved.url, { headers, signal: controller.signal });
-    if (!upstream.ok && upstream.status !== 206) {
-      this.urlCache.delete(`${id}::${quality}`);
-      res.status(502).json({ error: `Upstream audio returned HTTP ${upstream.status}` });
+    // Cached stream links expire: if the first try fails, drop the link and resolve a fresh one once.
+    let resolved = null;
+    let upstream = null;
+    let lastStatus = 0;
+    for (let attempt = 0; attempt < 2 && !upstream; attempt += 1) {
+      resolved = await this.resolveUpstream({ id, uri, title, artist, quality, node });
+      const candidate = await fetch(resolved.url, { headers, signal: controller.signal });
+      if (candidate.ok || candidate.status === 206) {
+        upstream = candidate;
+      } else {
+        lastStatus = candidate.status;
+        this.urlCache.delete(`${id}::${quality}`);
+        try {
+          await candidate.body?.cancel();
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (!upstream) {
+      res.status(502).json({ error: `Upstream audio returned HTTP ${lastStatus}` });
       return;
     }
 
+    const mime = upstream.headers.get('content-type') || resolved.mimeType || 'audio/mp4';
     res.status(upstream.status);
-    res.setHeader('Content-Type', upstream.headers.get('content-type') || 'audio/mp4');
+    res.setHeader('Content-Type', mime);
     res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
     res.setHeader('X-Spotizen-Quality', resolved.qualityLabel);
     res.setHeader('X-Spotizen-Source', resolved.sourceName);
+    if (asDownload) {
+      res.setHeader('Content-Disposition', contentDisposition(filename || title || id, extensionForMime(mime)));
+    }
     if (upstream.headers.get('content-length')) {
       res.setHeader('Content-Length', upstream.headers.get('content-length'));
     }

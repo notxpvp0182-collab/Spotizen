@@ -52,7 +52,7 @@ class UpdateService {
         queryParameters: {'platform': _platform, 'current': AppConstants.version},
       );
       final res = await _http
-          .get(uri, headers: const {'Accept': 'application/json', 'User-Agent': 'Spotizen/2.1.0'})
+          .get(uri, headers: const {'Accept': 'application/json', 'User-Agent': 'Spotizen/2.2.0'})
           .timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) return null;
       final json = jsonDecode(res.body) as Map<String, dynamic>;

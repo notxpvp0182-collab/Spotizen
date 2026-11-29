@@ -45,15 +45,13 @@ jobs:
           python3 -c "import zipfile,sys; z=zipfile.ZipFile('Spotizen-Android.apk'); bad=z.testzip(); print('corrupt entry:', bad) if bad else print('zip OK'); sys.exit(1 if bad else 0)"
           APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --verbose --print-certs Spotizen-Android.apk
-          sha256sum Spotizen-Android.apk | tee Spotizen-Android.apk.sha256
+          sha256sum Spotizen-Android.apk
           ls -l Spotizen-Android.apk
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Spotizen-Android-APK
-          path: |
-            Spotizen-Android.apk
-            Spotizen-Android.apk.sha256
+          path: Spotizen-Android.apk
           retention-days: 30
       - name: Publish Spotizen-Android.apk to GitHub Releases
         env:
@@ -62,7 +60,8 @@ jobs:
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
           TAG="v$VERSION"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Spotizen $VERSION" --notes "Spotizen $VERSION - Android APK and Windows Setup EXE" || true
-          gh release upload "$TAG" Spotizen-Android.apk Spotizen-Android.apk.sha256 --clobber
+          gh release upload "$TAG" Spotizen-Android.apk --clobber
+          gh release delete-asset "$TAG" Spotizen-Android.apk.sha256 -y || true
 
   build-windows:
     name: Spotizen Windows Setup EXE
